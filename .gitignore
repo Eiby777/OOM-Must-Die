@@ -16,3 +16,7 @@ wheels/
 # Local reference artifacts (gitignored per architecture)
 references/
 *.f16
+
+# Local secrets (never commit)
+.env
+.env.local

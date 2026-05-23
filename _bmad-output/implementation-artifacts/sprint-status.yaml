@@ -14,4 +14,5 @@ development_status:
   0-5-a2-determinism-gate-and-ad-8-env-enforcement: done
   0-6-capture-sd15-reference-and-solo-ci-hook: done
   epic-1: in-progress
-  1-1-loader-mmap-safetensors-and-disk-backend: review
+  1-1-loader-mmap-safetensors-and-disk-backend: done
+  1-2-loader-execution-order-reorder: review

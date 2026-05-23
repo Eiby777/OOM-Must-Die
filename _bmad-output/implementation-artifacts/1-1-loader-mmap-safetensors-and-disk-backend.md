@@ -1,6 +1,6 @@
 # Story 1.1: Loader — mmap Safetensors and DiskBackend
 
-Status: review
+Status: done
 
 ## Story
 
@@ -77,4 +77,5 @@ Composer
 
 ## Change Log
 
+- 2026-05-23: Marked done after code review
 - 2026-05-23: Story 1.1 implemented — mmap safetensors reader, DiskBackend protocol, FR-1 gates

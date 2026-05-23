@@ -156,6 +156,12 @@ class SafetensorsReader:
         length = info.data_offsets[1] - info.data_offsets[0]
         return self._backend.read_range(start, length)
 
+    @property
+    def data_section_base(self) -> int:
+        if self._data_base == 0 and not self._tensors:
+            raise RuntimeError("loader: SafetensorsReader is not open")
+        return self._data_base
+
     def _parse_header(self) -> None:
         file_size = self._backend.size
         if file_size < self._HEADER_LEN_BYTES:
