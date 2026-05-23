@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+build/
+dist/
+wheels/
+*.egg-info/
+
+# Virtual environments
+.venv/
+
+# Tooling caches
+.ruff_cache/
+.pytest_cache/
+
+# Local reference artifacts (gitignored per architecture)
+references/
+*.f16

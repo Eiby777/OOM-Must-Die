@@ -1,0 +1,22 @@
+installation:
+  version: 6.7.1
+  installDate: 2026-05-23T16:08:17.996Z
+  lastUpdated: 2026-05-23T16:08:17.996Z
+modules:
+  - name: core
+    version: 6.7.1
+    installDate: 2026-05-23T16:08:17.962Z
+    lastUpdated: 2026-05-23T16:08:17.995Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+  - name: bmm
+    version: 6.7.1
+    installDate: 2026-05-23T16:08:17.939Z
+    lastUpdated: 2026-05-23T16:08:17.996Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+ides:
+  - cursor
+  - codex

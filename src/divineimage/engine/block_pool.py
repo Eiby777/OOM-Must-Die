@@ -1,0 +1,2 @@
+"""VRAM block pool (stub)."""
+

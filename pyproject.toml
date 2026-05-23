@@ -1,0 +1,51 @@
+[project]
+name = "divineimage"
+version = "0.0.0"
+description = "Lossless CUDA streaming inference runtime for diffusion models on sub-footprint hardware"
+readme = "README.md"
+authors = [
+    { name = "Eiby777", email = "abisaymedinarosario@gmail.com" },
+]
+requires-python = ">=3.12"
+dependencies = [
+    "safetensors>=0.7.0",
+    "torch>=2.12.0",
+]
+
+[project.scripts]
+divineimage = "divineimage.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9.10,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "scripts"]
+exclude = [".agents", "_bmad", "_bmad-output", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gpu: requires CUDA GPU",
+    "reference: tier3 reference artifact comparison",
+    "slow: long-running integration test",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+    "ruff>=0.15.14",
+]

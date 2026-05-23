@@ -1,0 +1,95 @@
+# Story 0.1: Bootstrap Project with uv and Scaffold
+
+Status: review
+
+## Story
+
+As Eiby,
+I want a reproducible Python project with the full DivineImage stub tree,
+So that every subsequent story starts from a known, lint-clean baseline.
+
+## Acceptance Criteria
+
+1. **Given** an empty project directory **When** I run the M0+ bootstrap sequence (`uv init --package`, Python 3.12 pin, `[tool.uv.sources]` cu130 block **before** `uv add torch`, `uv add safetensors torch`, `uv add --dev pytest ruff`, `scripts/scaffold.sh`) **Then** `src/divineimage/` matches architecture.md Step 6 tree (empty stubs only)
+2. **And** `uv run ruff check .` passes
+3. **And** `pyproject.toml` pins torch to cu130 index (not CPU wheel)
+
+## Tasks / Subtasks
+
+- [x] Task 1: Initialize uv project (AC: #1, #3)
+  - [x] Run `uv init --package` with Python 3.12 pin
+  - [x] Add `[tool.uv.sources]` cu130 block before torch dependency
+  - [x] Add safetensors, torch, pytest, ruff via uv
+- [x] Task 2: Create and run scaffold script (AC: #1)
+  - [x] Commit `scripts/scaffold.sh` (idempotent Step 6 stub tree)
+  - [x] Run scaffold to generate `src/divineimage/` stubs
+- [x] Task 3: Validate lint-clean baseline (AC: #2)
+  - [x] Configure ruff in pyproject.toml
+  - [x] Run `uv run ruff check .` and fix any issues
+- [x] Task 4: Verify cu130 torch pin (AC: #3)
+  - [x] Confirm pyproject.toml has explicit pytorch-cu130 index
+  - [x] Confirm lockfile resolves CUDA torch (not CPU-only wheel)
+
+## Dev Notes
+
+- Use architecture.md Step 6 "Complete Project Directory Structure" as authoritative tree (post party-mode review).
+- `tier_transport/` is engine peer (not under streams/). `activation_pager.py` lives under `engine/streams/`.
+- `prefetch_coordinator.py` (not prefetch_scheduler) per Step 6.
+- Story 0.2 adds tier1 test stubs — scaffold creates tests/ dirs and conftest only, not tier1 test files.
+- Bootstrap sequence: cu130 block BEFORE `uv add torch` [Source: architecture.md#Selected Starter]
+
+### References
+
+- [Source: _bmad-output/planning-artifacts/epics.md#Story 0.1]
+- [Source: _bmad-output/planning-artifacts/architecture.md#Complete Project Directory Structure]
+
+## Dev Agent Record
+
+### Agent Model Used
+
+Composer
+
+### Debug Log References
+
+- Ruff initially flagged `.agents/` BMAD skill scripts; scoped ruff to `src`, `tests`, `scripts` with excludes for BMAD dirs.
+
+### Completion Notes List
+
+- Bootstrapped DivineImage at workspace root with `uv init --package`, Python 3.12 pin (`.python-version`).
+- Added `[tool.uv.sources]` cu130 index **before** `uv add torch`; lockfile resolves `torch==2.12.0+cu130` from `download.pytorch.org/whl/cu130`.
+- Created idempotent `scripts/scaffold.sh` generating 57 stub files under `src/divineimage/` matching Step 6 layout.
+- Tests directory structure (conftest, utils, fixtures, tier1/2/3 conftest) created; tier1 test files deferred to Story 0.2.
+- `uv run ruff check .` passes. `uv run divineimage` CLI entry point resolves.
+
+### Implementation Plan
+
+Bootstrap DivineImage at workspace root (Equinox) with uv package layout, cu130 torch pin, and idempotent scaffold.sh generating Step 6 empty stubs.
+
+### File List
+
+- pyproject.toml
+- uv.lock
+- .python-version
+- .gitignore
+- README.md
+- scripts/scaffold.sh
+- scripts/capture_reference.sh
+- src/divineimage/ (57 stub files — full Step 6 package tree)
+- tests/conftest.py
+- tests/utils/__init__.py
+- tests/utils/gpu_guards.py
+- tests/utils/run_mode_helpers.py
+- tests/fixtures/factories.py
+- tests/fixtures/adapters/sd15.yaml
+- tests/fixtures/adapters/sdxl.yaml
+- tests/fixtures/adapters/flux.yaml
+- tests/tier1/conftest.py
+- tests/tier2/conftest.py
+- tests/tier3/conftest.py
+- docs/adr/ADR-000-adr-protocol.md
+- docs/adr/ADR-001-modified-cut-m0-m3.md
+- _bmad-output/implementation-artifacts/sprint-status.yaml
+
+## Change Log
+
+- 2026-05-23: Story 0.1 implemented — uv bootstrap, cu130 torch pin, scaffold tree, ruff clean
