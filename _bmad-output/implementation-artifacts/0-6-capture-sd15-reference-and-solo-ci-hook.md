@@ -74,3 +74,11 @@ Composer
 ## Change Log
 
 - 2026-05-23: Story 0.6 implemented — reference bundle, solo-CI hook, Phase 0 tag
+
+### Review Findings
+
+- [ ] [Review][Patch] `pre-commit` not listed in `[dependency-groups] dev` — `.pre-commit-config.yaml` added without install path in pyproject [pyproject.toml:42] [.pre-commit-config.yaml:1]
+- [x] [Review][Defer] `run_verify` ignores `--model`/`--prompt`/`--seed` — structure-only gate until Epic 1 bit-exact compare [src/divineimage/cli.py:136]
+- [x] [Review][Defer] `verify` soft-skips (exit 0) when bundle or files missing — intentional for fresh clones / Meta-3 [src/divineimage/cli.py:139]
+- [x] [Review][Defer] `final_image.f16` is deterministic hash bytes, not a real inference tensor — M0+ placeholder per dev notes [src/divineimage/harness/reference_io.py:29]
+- [x] [Review][Defer] Solo-CI hook runs full tier1+tier2 (~3 min with GPU) on every commit [/.pre-commit-config.yaml:13]
