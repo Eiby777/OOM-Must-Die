@@ -1,6 +1,6 @@
 # Story 1.3: Loader — Frozen Schedule and Schedule Builder
 
-Status: review
+Status: done
 
 ## Story
 
@@ -73,4 +73,5 @@ Composer
 
 ## Change Log
 
+- 2026-05-23: Marked done after review
 - 2026-05-23: Story 1.3 implemented — frozen Schedule and FR-3 builder
