@@ -30,6 +30,7 @@ REQUIRED_MANIFEST_FIELDS = frozenset(
 )
 
 _SNAKE_CASE_KEY = re.compile(r"^[a-z][a-z0-9_]*$")
+_SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 
 
 @dataclass(frozen=True)
@@ -109,3 +110,10 @@ def validate_manifest_keys(data: dict[str, Any]) -> None:
             f"manifest: unsupported schema_version {data['schema_version']!r}, "
             f"expected {MANIFEST_SCHEMA_VERSION}",
         )
+    _validate_sha256_field("output_tensor_sha256", data["output_tensor_sha256"])
+    _validate_sha256_field("determinism_snapshot_hash", data["determinism_snapshot_hash"])
+
+
+def _validate_sha256_field(name: str, value: object) -> None:
+    if not isinstance(value, str) or _SHA256_HEX.fullmatch(value) is None:
+        raise ValueError(f"manifest: {name} must be 64-char lowercase sha256 hex")

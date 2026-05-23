@@ -23,6 +23,7 @@ MATCH_FIELDS = (
     "driver_version",
     "cuda_version",
     "cudnn_version",
+    "torch_version",
 )
 
 

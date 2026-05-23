@@ -74,4 +74,13 @@ Composer
 
 ## Change Log
 
+- 2026-05-23: Code review patches — sha256 hex validation, torch_version in stack-pin match
 - 2026-05-23: Story 0.4 implemented — AD-9 manifest, reference I/O, capture-reference CLI
+
+### Review Findings
+
+- [x] [Review][Patch] `output_tensor_sha256` / `determinism_snapshot_hash` accept non-hex strings — dev notes require lowercase sha256 hex [src/divineimage/harness/manifest.py:82]
+- [x] [Review][Patch] `assert_manifest_match` omits `torch_version` from `MATCH_FIELDS` — stack-pin ingest compares driver/CUDA/cuDNN but not torch [src/divineimage/harness/reference_io.py:16]
+- [x] [Review][Defer] `build_capture_manifest` uses placeholder tensor hash/shape until Story 0.6 vast.ai workflow [src/divineimage/cli.py:95] — superseded by 0.6 M0+ capture design
+- [x] [Review][Defer] `validate_manifest_keys` accepts unknown extra keys (only validates present keys) [src/divineimage/harness/manifest.py:98]
+- [x] [Review][Defer] `load_manifest` surfaces raw `FileNotFoundError` for missing bundle paths [src/divineimage/harness/reference_io.py:28]

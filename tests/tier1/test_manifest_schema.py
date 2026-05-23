@@ -73,6 +73,11 @@ def test_manifest_rejects_missing_required_field() -> None:
         validate_manifest_keys(payload)
 
 
+def test_manifest_rejects_invalid_sha256_hex() -> None:
+    with pytest.raises(ValueError, match="output_tensor_sha256"):
+        _sample_manifest(output_tensor_sha256="not-valid-sha256")
+
+
 def test_manifest_round_trip_json() -> None:
     manifest = _sample_manifest()
     restored = ReferenceRunManifest.from_json(manifest.to_json())
@@ -93,6 +98,13 @@ def test_manifest_mismatch_raises_manifest_mismatch() -> None:
     expected = _sample_manifest()
     actual = _sample_manifest(seed=99)
     with pytest.raises(ManifestMismatch, match="manifest mismatch"):
+        assert_manifest_match(expected, actual)
+
+
+def test_manifest_match_includes_torch_version() -> None:
+    expected = _sample_manifest()
+    actual = _sample_manifest(torch_version="2.11.0")
+    with pytest.raises(ManifestMismatch, match="torch_version"):
         assert_manifest_match(expected, actual)
 
 
