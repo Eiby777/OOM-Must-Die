@@ -9,7 +9,7 @@ import torch
 
 def apply_global_flags() -> None:
     """Apply cuDNN/cuBLAS deterministic flags once before any CUDA op."""
-    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":16:8")
+    os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":16:8"
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
     torch.use_deterministic_algorithms(True)

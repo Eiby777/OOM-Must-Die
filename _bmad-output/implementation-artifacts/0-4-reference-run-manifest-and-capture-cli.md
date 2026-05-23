@@ -1,6 +1,6 @@
 # Story 0.4: Reference Run Manifest and Capture CLI
 
-Status: review
+Status: done
 
 ## Story
 

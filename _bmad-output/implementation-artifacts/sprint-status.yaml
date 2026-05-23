@@ -10,4 +10,5 @@ development_status:
   0-1-bootstrap-project-with-uv-and-scaffold: done
   0-2-blocking-tier1-test-stubs: done
   0-3-config-package-and-tier1-gates-green: done
-  0-4-reference-run-manifest-and-capture-cli: review
+  0-4-reference-run-manifest-and-capture-cli: done
+  0-5-a2-determinism-gate-and-ad-8-env-enforcement: done
