@@ -16,14 +16,20 @@ from divineimage.loader.safetensors_reader import (
     TensorInfo,
     open_safetensors,
 )
+from divineimage.loader.schedule import BlockPlan, ResidencyClass, Schedule
+from divineimage.loader.schedule_builder import build_schedule
 
 __all__ = [
     "ALIGNMENT_BYTES",
+    "BlockPlan",
     "DiskBackend",
     "MmapDiskBackend",
     "ReorderResult",
+    "ResidencyClass",
     "SafetensorsReader",
+    "Schedule",
     "TensorInfo",
+    "build_schedule",
     "derived_checkpoint_path",
     "open_safetensors",
     "read_derived_metadata",

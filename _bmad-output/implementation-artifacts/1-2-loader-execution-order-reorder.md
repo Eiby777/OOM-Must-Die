@@ -1,6 +1,6 @@
 # Story 1.2: Loader — Execution-Order Reorder
 
-Status: review
+Status: done
 
 ## Story
 
@@ -71,4 +71,5 @@ Composer
 
 ## Change Log
 
+- 2026-05-23: Marked done after review
 - 2026-05-23: Story 1.2 implemented — AD-10 derived checkpoint reorder
