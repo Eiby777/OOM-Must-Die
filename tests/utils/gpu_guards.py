@@ -12,6 +12,7 @@ def allocate_vram_pressure(
     chunk_elements: int = 32 * 1024 * 1024,
 ) -> list[torch.Tensor]:
     """Hold float32 tensors until roughly target_fraction of device VRAM is in use."""
+    target_fraction = min(max(target_fraction, 0.0), 1.0)
     if not torch.cuda.is_available():
         return []
     total_bytes = torch.cuda.get_device_properties(device).total_memory

@@ -39,6 +39,15 @@ So that every subsequent story starts from a known, lint-clean baseline.
 - [x] [Review][Defer] No tier1 test files yet; `pytest` collects zero tests [tests/] — deferred, Story 0.2
 - [x] [Review][Defer] Missing `.pre-commit-config.yaml` [pyproject root] — deferred, Meta-3 not in Story 0.1 AC
 
+### Post-Patch Review Findings (2026-05-23)
+
+- [x] [Review][Decision] Scaffold generates populated modules instead of empty stubs — accepted as M0+ baseline (populated scaffold); AC #1 doc intent superseded by Stories 0.2–0.3 evolution [scripts/scaffold.sh:224+] [src/divineimage/models/protocol.py:12]
+- [x] [Review][Patch] AttentionConfig lacks runtime backend validation; rejection test is dead code — fixed Story 0.3 [src/divineimage/models/protocol.py:14]
+- [x] [Review][Patch] BitExactAsserter + tier1 test_bit_exact_assert_cpu broken — fixed Story 0.3 (`BitExactFailure`, CPU guard) [src/divineimage/harness/bit_exact_assert.py:9] [tests/tier1/test_bit_exact_assert_cpu.py:10]
+- [x] [Review][Defer] `load_config` is an empty stub (body omitted) — intentional red stub; precedence wiring deferred to Story 0.3 [src/divineimage/config/__init__.py:8]
+- [x] [Review][Defer] resolve_run_mode ignores precedence parameters (CLI > env > default) — intentional stub, config logic deferred to Story 0.3 per dev notes [src/divineimage/config/schema.py:8]
+- [x] [Review][Defer] pytest_plugins path hazard + fragile current_mode mock (from-import stale binding) — already recorded as deferred in this story [tests/utils/run_mode_helpers.py:12] [pyproject.toml:42]
+
 ## Dev Notes
 
 - Use architecture.md Step 6 "Complete Project Directory Structure" as authoritative tree (post party-mode review).

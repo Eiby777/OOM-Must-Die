@@ -89,3 +89,10 @@ Composer
 - [x] [Review][Defer] `defaults.py` TIER_* constants ahead of Story 0.3 [src/divineimage/config/defaults.py] — deferred, aligns with architecture example usage
 - [x] [Review][Defer] Skip guard when `references/` exists but is empty [tests/conftest.py:26] — deferred, tier3 concern
 - [x] [Review][Defer] `from`-import stale binding risk for `current_mode` patch [tests/utils/run_mode_helpers.py:12] — deferred, address when tier2/3 adopt fixtures
+
+### Post-Patch Review Findings (4843ed8, 2026-05-23)
+
+- [x] [Review][Patch] `test_attention_config_rejects_unknown_backend` is false-green — fixed Story 0.3 (`AttentionConfig.__post_init__` backend validation) [tests/tier1/test_attention_config.py:20] [src/divineimage/models/protocol.py:14]
+- [x] [Review][Patch] `test_mismatch_raises_bit_exact_failure` expects `BitExactFailure` but stub raises `NotImplementedError` — fixed Story 0.3 [tests/tier1/test_bit_exact_assert_cpu.py:17] [src/divineimage/harness/bit_exact_assert.py:13]
+- [x] [Review][Defer] `test_identical_cpu_tensors_pass` raises `NotImplementedError` — intentional red stub; implementation lands Story 0.3 [tests/tier1/test_bit_exact_assert_cpu.py:10]
+- [x] [Review][Defer] `resolve_run_mode` / `load_config` precedence stubs always return PROD — intentional red state for Story 0.3 [src/divineimage/config/schema.py:16]

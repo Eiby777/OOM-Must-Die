@@ -73,4 +73,12 @@ Composer
 
 ## Change Log
 
+- 2026-05-23: Code review patch — clamp `target_fraction` to [0.0, 1.0] in VRAM pressure helper
 - 2026-05-23: Story 0.5 implemented — A2 pressure gate and AD-8 tier2 tests
+
+### Review Findings
+
+- [x] [Review][Patch] `allocate_vram_pressure` accepts `target_fraction > 1.0` without clamp — over-allocates until OOM break [tests/utils/gpu_guards.py:12]
+- [x] [Review][Defer] A2 gate exercises `torch.mm` only, not cuDNN conv paths under pressure [tests/tier2/test_a2_pressure_validation.py:28]
+- [x] [Review][Defer] Tier2 tests call `apply_global_flags()` directly — no gate that production entrypoints must invoke it before CUDA [tests/tier2/test_cuda_determinism_env.py:16]
+- [x] [Review][Defer] `release_vram_pressure` omits `torch.cuda.synchronize()` — allocator may lag before post-release probe [tests/utils/gpu_guards.py:31]
