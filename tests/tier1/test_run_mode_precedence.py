@@ -3,20 +3,21 @@
 import pytest
 
 from divineimage.config import load_config
-from divineimage.config.run_mode import RunMode, current_mode
+from divineimage.config import run_mode as run_mode_module
+from divineimage.config.run_mode import RunMode
 from divineimage.config.schema import resolve_run_mode
 
 
 def test_default_run_mode_is_prod(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DIVINEIMAGE_MODE", raising=False)
     load_config()
-    assert current_mode == RunMode.PROD
+    assert run_mode_module.current_mode == RunMode.PROD
 
 
 def test_env_mode_overrides_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DIVINEIMAGE_MODE", "verify")
     load_config()
-    assert current_mode == RunMode.VERIFY
+    assert run_mode_module.current_mode == RunMode.VERIFY
 
 
 def test_cli_mode_overrides_env() -> None:

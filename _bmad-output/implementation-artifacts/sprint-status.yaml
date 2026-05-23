@@ -9,5 +9,5 @@ development_status:
   epic-0: in-progress
   0-1-bootstrap-project-with-uv-and-scaffold: done
   0-2-blocking-tier1-test-stubs: done
-  0-3-config-package-and-tier1-gates-green: backlog
+  0-3-config-package-and-tier1-gates-green: review
   0-4-reference-run-manifest-and-capture-cli: backlog

@@ -7,3 +7,5 @@ TIER_VRAM = "vram"
 TIER_PINNED = "pinned"
 TIER_DISK = "disk"
 
+DEFAULT_RUN_MODE = "prod"
+
