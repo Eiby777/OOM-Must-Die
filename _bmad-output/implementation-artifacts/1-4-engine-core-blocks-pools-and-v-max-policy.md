@@ -1,6 +1,6 @@
 # Story 1.4: Engine Core — Blocks, Pools, and V_max Policy
 
-Status: review
+Status: done
 
 ## Story
 
@@ -74,4 +74,5 @@ Composer
 
 ## Change Log
 
+- 2026-05-23: Marked done after review
 - 2026-05-23: Story 1.4 implemented — VRAM/pinned pools and V_max policy

@@ -17,4 +17,5 @@ development_status:
   1-1-loader-mmap-safetensors-and-disk-backend: done
   1-2-loader-execution-order-reorder: done
   1-3-loader-frozen-schedule-and-schedule-builder: done
-  1-4-engine-core-blocks-pools-and-v-max-policy: review
+  1-4-engine-core-blocks-pools-and-v-max-policy: done
+  1-5-engine-streams-triple-buffer-and-tier-transport: review
