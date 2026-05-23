@@ -1,6 +1,6 @@
 # Story 0.1: Bootstrap Project with uv and Scaffold
 
-Status: review
+Status: done
 
 ## Story
 
@@ -29,6 +29,15 @@ So that every subsequent story starts from a known, lint-clean baseline.
 - [x] Task 4: Verify cu130 torch pin (AC: #3)
   - [x] Confirm pyproject.toml has explicit pytorch-cu130 index
   - [x] Confirm lockfile resolves CUDA torch (not CPU-only wheel)
+
+### Review Findings
+
+- [x] [Review][Patch] ADR markdown files contain literal `\n` escapes [docs/adr/ADR-000-adr-protocol.md:1]
+- [x] [Review][Patch] `run_mode.py` missing `current_mode` singleton stub [src/divineimage/config/run_mode.py:1]
+- [x] [Review][Patch] `defaults.py` missing canonical `TIER_*` constants [src/divineimage/config/defaults.py:1]
+- [x] [Review][Defer] `probe.py` lacks `ProbeCallback` protocol signature [src/divineimage/engine/probe.py:1] — deferred, M1 gate per architecture
+- [x] [Review][Defer] No tier1 test files yet; `pytest` collects zero tests [tests/] — deferred, Story 0.2
+- [x] [Review][Defer] Missing `.pre-commit-config.yaml` [pyproject root] — deferred, Meta-3 not in Story 0.1 AC
 
 ## Dev Notes
 
@@ -93,3 +102,4 @@ Bootstrap DivineImage at workspace root (Equinox) with uv package layout, cu130 
 ## Change Log
 
 - 2026-05-23: Story 0.1 implemented — uv bootstrap, cu130 torch pin, scaffold tree, ruff clean
+- 2026-05-23: Code review patches — ADR newlines, current_mode singleton, TIER_* constants

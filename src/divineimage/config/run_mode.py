@@ -9,3 +9,6 @@ class RunMode(Enum):
     VERIFY = "verify"
     PROD = "prod"
 
+
+current_mode: RunMode = RunMode.PROD
+

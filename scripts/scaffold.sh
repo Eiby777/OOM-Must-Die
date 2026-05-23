@@ -59,6 +59,24 @@ def load_config() -> None:
 '
 
 write_if_missing "src/divineimage/config/schema.py" '"""EngineConfig and MemoryConfig dataclasses (stub)."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+
+from divineimage.config.run_mode import RunMode
+
+
+def resolve_run_mode(
+    *,
+    cli_mode: str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> RunMode:
+    """Resolve run mode with AD-12 precedence: CLI > env > defaults (stub)."""
+    _ = cli_mode
+    _ = env or os.environ
+    return RunMode.PROD
 '
 
 write_if_missing "src/divineimage/config/run_mode.py" '"""RunMode enum and current_mode singleton (AD-13)."""
@@ -71,6 +89,9 @@ class RunMode(Enum):
 
     VERIFY = "verify"
     PROD = "prod"
+
+
+current_mode: RunMode = RunMode.PROD
 '
 
 write_if_missing "src/divineimage/config/determinism.py" '"""Determinism flags and per-GPU manifest (AD-8)."""
@@ -84,6 +105,10 @@ write_if_missing "src/divineimage/config/defaults.py" '"""Default constants: V_M
 
 V_MAX_MB = 5120
 PINNED_RAM_CAP_MB = 16384
+
+TIER_VRAM = "vram"
+TIER_PINNED = "pinned"
+TIER_DISK = "disk"
 '
 
 # loader/
@@ -224,9 +249,21 @@ write_if_missing "src/divineimage/harness/reference_io.py" '"""Reference bundle 
 
 write_if_missing "src/divineimage/harness/bit_exact_assert.py" '"""Self-reference and cross-reference Bit-Exact assertions (stub)."""
 
+from __future__ import annotations
+
+import torch
+
 
 class BitExactAsserter:
     """Bit-Exact assertion helper."""
+
+    def assert_identical_cpu(self, expected: torch.Tensor, actual: torch.Tensor) -> None:
+        """Assert byte-identical CPU tensors (stub — Story 0.3+)."""
+        raise NotImplementedError("CPU bit-exact compare lands in Story 0.3+")
+
+    def assert_perceptual_cpu(self, expected: torch.Tensor, actual: torch.Tensor) -> None:
+        """Perceptual compare stub — TODO(M1): threshold = 1 LSB, see architecture Step 2."""
+        raise NotImplementedError("Perceptual branch lands at M1 (FR-15)")
 '
 
 # profiler/
@@ -253,6 +290,28 @@ def get_adapter(name: str) -> None:
 '
 
 write_if_missing "src/divineimage/models/protocol.py" '"""ModelAdapter protocol and AttentionConfig (AD-7)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal, Protocol, runtime_checkable
+
+AttentionBackend = Literal["math", "flash_deterministic", "custom"]
+
+
+@dataclass(frozen=True)
+class AttentionConfig:
+    backend: AttentionBackend
+    deterministic: bool = True
+
+
+@runtime_checkable
+class ModelAdapter(Protocol):
+    def attention_config(self) -> AttentionConfig: ...
+
+    def cfg_batch_size(self) -> int: ...
+
+    def block_ids(self) -> tuple[str, ...]: ...
 '
 
 write_if_missing "src/divineimage/models/sd15.py" '"""SD 1.5 model adapter — M1 (stub)."""
@@ -302,8 +361,14 @@ write_if_missing "tests/tier3/conftest.py" '"""Tier3 e2e tests — full pipeline
 '
 
 # docs/
-write_if_missing "docs/adr/ADR-000-adr-protocol.md" "# ADR-000: ADR Protocol\n\nAppend-only ADRs; supersede by link.\n"
-write_if_missing "docs/adr/ADR-001-modified-cut-m0-m3.md" "# ADR-001: Modified Cut M0–M3\n\nScope cuts for M0–M3 milestones.\n"
+write_if_missing "docs/adr/ADR-000-adr-protocol.md" '# ADR-000: ADR Protocol
+
+Append-only ADRs; supersede by link.
+'
+write_if_missing "docs/adr/ADR-001-modified-cut-m0-m3.md" '# ADR-001: Modified Cut M0–M3
+
+Scope cuts for M0–M3 milestones.
+'
 
 # gitignore
 write_if_missing ".gitignore" '.venv/
