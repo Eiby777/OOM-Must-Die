@@ -16,3 +16,7 @@ class BitExactFailure(DivineImageError):
 class DeterminismViolation(DivineImageError):
     """Determinism contract violated."""
 
+
+class ManifestMismatch(DivineImageError):
+    """Reference manifest metadata does not match expected ingest contract."""
+

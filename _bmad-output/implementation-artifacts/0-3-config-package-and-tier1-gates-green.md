@@ -1,6 +1,6 @@
 # Story 0.3: Config Package and Tier1 Gates Green
 
-Status: review
+Status: done
 
 ## Story
 
