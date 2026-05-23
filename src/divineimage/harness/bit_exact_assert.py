@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from typing import Any
+
 import torch
 
 from divineimage.exceptions import BitExactFailure
@@ -36,6 +39,28 @@ class BitExactAsserter:
         if not torch.equal(expected, actual):
             raise BitExactFailure("bit_exact_assert: CUDA tensors differ")
 
+    def assert_identical_with_report(
+        self,
+        expected: torch.Tensor,
+        actual: torch.Tensor,
+        *,
+        report: dict[str, Any],
+    ) -> None:
+        """Assert identical tensors; attach JSON failure report on drift."""
+        try:
+            if expected.device.type == "cuda":
+                self.assert_identical_cuda(expected, actual)
+            else:
+                self.assert_identical_cpu(expected, actual)
+        except BitExactFailure as exc:
+            payload = json.dumps(report)
+            raise BitExactFailure(f"{exc} | report={payload}") from exc
+
     def assert_perceptual_cpu(self, expected: torch.Tensor, actual: torch.Tensor) -> None:
-        """Perceptual compare stub — TODO(M1): threshold = 1 LSB, see architecture Step 2."""
-        raise NotImplementedError("Perceptual branch lands at M1 (FR-15)")
+        """Perceptual compare — 0 pixels > 1 LSB (FR-15 cross-ref)."""
+        if expected.shape != actual.shape or expected.dtype != actual.dtype:
+            raise BitExactFailure("bit_exact_assert: shape/dtype mismatch for perceptual")
+        diff = (expected.to(torch.float32) - actual.to(torch.float32)).abs()
+        if diff.max().item() > (1.0 / 65535.0):
+            raise BitExactFailure("bit_exact_assert: perceptual drift exceeds 1 LSB")
+

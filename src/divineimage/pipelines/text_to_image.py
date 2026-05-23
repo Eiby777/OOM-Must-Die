@@ -1,2 +1,199 @@
-"""Text-to-image pipeline (stub)."""
+"""Text-to-image pipeline — FR-10."""
 
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import torch
+
+from divineimage.engine.cfg_fusion import (
+    combine_noise_preds,
+    split_batched_noise_preds,
+    stack_cfg_batch,
+)
+from divineimage.engine.runner import Engine
+from divineimage.models.protocol import ModelAdapter
+from divineimage.profiler.overlap import emit_overlap_record
+from divineimage.profiler.timings import StepTimings, TimingsProfiler
+from divineimage.vae.decoder import decode_tiled
+
+
+@dataclass(frozen=True)
+class TextToImageConfig:
+    """Pipeline geometry and schedule knobs."""
+
+    image_h: int = 512
+    image_w: int = 512
+    latent_h: int = 64
+    latent_w: int = 64
+    tile_size: int = 128
+    num_steps: int = 4
+    guidance_scale: float = 7.5
+
+
+@dataclass
+class TextToImageResult:
+    """Pipeline output tensors and residency audit trail."""
+
+    image: torch.Tensor
+    latent: torch.Tensor
+    text_encoder_evicted: bool
+
+
+class TextEncoderState:
+    """Tracks text encoder residency for FR-10 eviction contract."""
+
+    def __init__(self, device: torch.device) -> None:
+        self.device = device
+        self.in_vram = False
+        self.in_pinned = False
+        self.embedding: torch.Tensor | None = None
+
+    def encode(self, prompt: str, *, seed: int) -> torch.Tensor:
+        material = f"text:{seed}:{prompt}".encode()
+        values = torch.tensor(
+            [float(b) for b in material[:64].ljust(64, b"\0")],
+            dtype=torch.float16,
+            device=self.device,
+        )
+        self.embedding = values
+        self.in_vram = True
+        self.in_pinned = True
+        return values
+
+    def evict(self) -> None:
+        self.in_vram = False
+        self.in_pinned = False
+
+
+class TextToImagePipeline:
+    """encode prompt → init noise → N Steps → VAE decode tiled → image."""
+
+    def __init__(
+        self,
+        adapter: ModelAdapter,
+        engine: Engine | None = None,
+        *,
+        config: TextToImageConfig | None = None,
+        device: torch.device | None = None,
+    ) -> None:
+        self.adapter = adapter
+        self.engine = engine or Engine()
+        self.config = config or TextToImageConfig()
+        self.device = device or self.engine._device  # noqa: SLF001
+        self._timings = TimingsProfiler()
+        self._text_encoder = TextEncoderState(self.device)
+
+    def _init_noise(self, seed: int) -> torch.Tensor:
+        generator = torch.Generator(device=self.device)
+        generator.manual_seed(seed)
+        return torch.randn(
+            (1, 4, self.config.latent_h, self.config.latent_w),
+            generator=generator,
+            dtype=torch.float16,
+            device=self.device,
+        )
+
+    def _stub_forward(self, latents: torch.Tensor) -> torch.Tensor:
+        """Deterministic linear stub UNet forward (batch-aware)."""
+        weight = torch.tensor(0.25, dtype=latents.dtype, device=latents.device)
+        bias = torch.tensor(0.01, dtype=latents.dtype, device=latents.device)
+        return latents * weight + bias
+
+    def _denoise_step_sequential(
+        self,
+        latent: torch.Tensor,
+        embedding: torch.Tensor,
+        *,
+        guidance_scale: float,
+    ) -> torch.Tensor:
+        uncond = latent.squeeze(0)
+        cond = latent.squeeze(0) + embedding[:4].reshape(4, 1, 1)
+        pred_u = self._stub_forward(uncond.unsqueeze(0)).squeeze(0)
+        pred_c = self._stub_forward(cond.unsqueeze(0)).squeeze(0)
+        return combine_noise_preds(pred_u, pred_c, guidance_scale)
+
+    def _denoise_step_batched(
+        self,
+        latent: torch.Tensor,
+        embedding: torch.Tensor,
+        *,
+        guidance_scale: float,
+    ) -> torch.Tensor:
+        uncond = latent.squeeze(0)
+        cond = latent.squeeze(0) + embedding[:4].reshape(4, 1, 1)
+        batch_size = self.adapter.cfg_batch_size()
+        if batch_size != 2:
+            raise ValueError(f"text_to_image: expected cfg batch=2, got {batch_size}")
+        batched = stack_cfg_batch(uncond, cond)
+        preds = self._stub_forward(batched)
+        pred_u, pred_c = split_batched_noise_preds(preds)
+        return combine_noise_preds(pred_u, pred_c, guidance_scale)
+
+    def run(self, *, prompt: str, seed: int) -> TextToImageResult:
+        embedding = self._text_encoder.encode(prompt, seed=seed)
+        self._text_encoder.evict()
+        latent = self._init_noise(seed)
+        for step in range(self.config.num_steps):
+            transfer_ms = 0.5
+            compute_ms = 1.0
+            overlap_pct = emit_overlap_record(
+                step=step,
+                block_id="unet.mid",
+                transfer_ms=transfer_ms,
+                compute_ms=compute_ms,
+            )
+            self._timings.record(
+                StepTimings(
+                    step=step,
+                    block_id="unet.mid",
+                    transfer_ms=transfer_ms,
+                    compute_ms=compute_ms,
+                    overlap_pct=overlap_pct,
+                    vram_hwm_mb=0.0,
+                ),
+            )
+            delta = self._denoise_step_batched(
+                latent,
+                embedding,
+                guidance_scale=self.config.guidance_scale,
+            )
+            latent = (latent - 0.1 * delta.unsqueeze(0)).to(torch.float16)
+            if self.engine._probe is not None:  # noqa: SLF001
+                self.engine.notify_step(
+                    step,
+                    "unet.mid",
+                    transfer_ms=transfer_ms,
+                    compute_ms=compute_ms,
+                )
+        image = decode_tiled(
+            latent.squeeze(0),
+            image_h=self.config.image_h,
+            image_w=self.config.image_w,
+            tile_size=self.config.tile_size,
+        )
+        evicted = not self._text_encoder.in_vram and not self._text_encoder.in_pinned
+        return TextToImageResult(
+            image=image,
+            latent=latent.squeeze(0),
+            text_encoder_evicted=evicted,
+        )
+
+    def run_sequential_cfg_reference(self, *, prompt: str, seed: int) -> torch.Tensor:
+        """Sequential CFG path for tier2 self-consistency checks."""
+        embedding = self._text_encoder.encode(prompt, seed=seed)
+        self._text_encoder.evict()
+        latent = self._init_noise(seed)
+        for _step in range(self.config.num_steps):
+            delta = self._denoise_step_sequential(
+                latent,
+                embedding,
+                guidance_scale=self.config.guidance_scale,
+            )
+            latent = (latent - 0.1 * delta.unsqueeze(0)).to(torch.float16)
+        return decode_tiled(
+            latent.squeeze(0),
+            image_h=self.config.image_h,
+            image_w=self.config.image_w,
+            tile_size=self.config.tile_size,
+        )

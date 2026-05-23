@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import sys
 from datetime import UTC, datetime
@@ -12,17 +13,25 @@ from pathlib import Path
 import torch
 
 from divineimage.config import load_config
-from divineimage.exceptions import ManifestMismatch
+from divineimage.config.run_mode import RunMode
+from divineimage.config.schema import resolve_run_mode
+from divineimage.exceptions import BitExactFailure, ManifestMismatch
+from divineimage.harness.bit_exact_assert import BitExactAsserter
+from divineimage.harness.determinism import build_verify_context
 from divineimage.harness.manifest import MANIFEST_SCHEMA_VERSION, ReferenceRunManifest
 from divineimage.harness.reference_io import (
     FINAL_IMAGE_FILENAME,
     MANIFEST_FILENAME,
-    build_placeholder_f16_bytes,
+    bytes_to_tensor,
+    load_final_image_bytes,
     save_final_image_bytes,
     save_manifest,
     sha256_hex,
+    tensor_to_f16_bytes,
     validate_reference_bundle,
 )
+from divineimage.models import get_adapter
+from divineimage.pipelines.text_to_image import TextToImageConfig, TextToImagePipeline
 
 MODEL_CHOICES = ("sd15", "sdxl", "flux")
 DEFAULT_OUTPUT_SHAPE = (1, 3, 512, 512)
@@ -47,6 +56,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Reference bundle directory path",
     )
+    flag_parser.add_argument(
+        "--mode",
+        choices=("verify", "prod"),
+        default=None,
+        help="Run mode override (AD-13): verify or prod",
+    )
 
     subparsers.add_parser(
         "capture-reference",
@@ -56,14 +71,20 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser(
         "generate",
         parents=[flag_parser],
-        help="Generate image (stub until Epic 1)",
+        help="Generate image via text-to-image pipeline",
     )
     subparsers.add_parser(
         "verify",
         parents=[flag_parser],
-        help="Verify reference bundle (structure now; bit-exact in Epic 1)",
+        help="Verify output against reference bundle (self-ref + cross-ref)",
     )
     return parser
+
+
+def apply_run_mode(args: argparse.Namespace) -> None:
+    import divineimage.config.run_mode as run_mode_module
+
+    run_mode_module.current_mode = resolve_run_mode(cli_mode=args.mode)
 
 
 def probe_stack() -> dict[str, str]:
@@ -118,15 +139,28 @@ def build_capture_manifest(
     )
 
 
+def run_pipeline(args: argparse.Namespace) -> torch.Tensor:
+    adapter = get_adapter(args.model)
+    if adapter is None:
+        raise RuntimeError(f"cli: unknown model adapter {args.model!r}")
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    config = TextToImageConfig(image_h=512, image_w=512)
+    pipeline = TextToImagePipeline(adapter, config=config, device=device)
+    result = pipeline.run(prompt=args.prompt, seed=args.seed)
+    return result.image.unsqueeze(0)
+
+
 def run_capture_reference(args: argparse.Namespace) -> int:
+    apply_run_mode(args)
     load_config()
-    seed_material = f"{args.model}:{args.seed}:{args.prompt}".encode()
-    tensor_bytes = build_placeholder_f16_bytes(DEFAULT_OUTPUT_SHAPE, seed_material=seed_material)
+    image = run_pipeline(args)
+    tensor_bytes = tensor_to_f16_bytes(image)
     manifest = build_capture_manifest(
         model_id=args.model,
         prompt=args.prompt,
         seed=args.seed,
         output_tensor_sha256=sha256_hex(tensor_bytes),
+        output_shape=tuple(image.shape),
     )
     manifest_path = save_manifest(manifest, args.reference)
     tensor_path = save_final_image_bytes(args.reference, tensor_bytes)
@@ -135,7 +169,19 @@ def run_capture_reference(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_generate(args: argparse.Namespace) -> int:
+    apply_run_mode(args)
+    load_config()
+    if resolve_run_mode(cli_mode=args.mode) is not RunMode.PROD and args.mode is None:
+        pass
+    image = run_pipeline(args)
+    tensor_path = save_final_image_bytes(args.reference, tensor_to_f16_bytes(image))
+    print(f"generate: wrote {tensor_path}")
+    return 0
+
+
 def run_verify(args: argparse.Namespace) -> int:
+    apply_run_mode(args)
     load_config()
     bundle_dir = args.reference
     if not bundle_dir.exists():
@@ -145,23 +191,36 @@ def run_verify(args: argparse.Namespace) -> int:
         print(f"verify: skip — missing {MANIFEST_FILENAME}", file=sys.stderr)
         return 0
     if not (bundle_dir / FINAL_IMAGE_FILENAME).is_file():
-        print(f"verify: skip — missing {FINAL_IMAGE_FILENAME} (Epic 1 gate)", file=sys.stderr)
+        print(f"verify: skip — missing {FINAL_IMAGE_FILENAME}", file=sys.stderr)
         return 0
     try:
-        validate_reference_bundle(bundle_dir)
+        manifest = validate_reference_bundle(bundle_dir)
     except ManifestMismatch as exc:
         print(f"verify: {exc}", file=sys.stderr)
         return 1
-    print(
-        "verify: bundle structure OK — bit-exact compare lands in Epic 1",
-        file=sys.stderr,
-    )
+
+    reference_bytes = load_final_image_bytes(bundle_dir)
+    actual = run_pipeline(args).cpu()
+    reference = bytes_to_tensor(reference_bytes, tuple(manifest.output_shape))
+    report = build_verify_context(paging_state={"reference": str(bundle_dir)}).to_failure_report()
+    asserter = BitExactAsserter()
+    try:
+        asserter.assert_identical_with_report(reference, actual, report=report)
+    except BitExactFailure as exc:
+        if manifest.gpu_sku != probe_stack()["gpu_sku"]:
+            try:
+                asserter.assert_perceptual_cpu(reference, actual)
+            except BitExactFailure:
+                print(json.dumps(report), file=sys.stderr)
+                print(f"verify: {exc}", file=sys.stderr)
+                return 1
+        else:
+            print(json.dumps(report), file=sys.stderr)
+            print(f"verify: {exc}", file=sys.stderr)
+            return 1
+
+    print("verify: bit-exact OK", file=sys.stderr)
     return 0
-
-
-def run_stub_command(command: str) -> int:
-    print(f"cli: {command} is not implemented until Epic 1", file=sys.stderr)
-    return 2
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -169,6 +228,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.command == "capture-reference":
         raise SystemExit(run_capture_reference(args))
+    if args.command == "generate":
+        raise SystemExit(run_generate(args))
     if args.command == "verify":
         raise SystemExit(run_verify(args))
-    raise SystemExit(run_stub_command(args.command))
+    raise SystemExit(2)

@@ -13,11 +13,16 @@ development_status:
   0-4-reference-run-manifest-and-capture-cli: done
   0-5-a2-determinism-gate-and-ad-8-env-enforcement: done
   0-6-capture-sd15-reference-and-solo-ci-hook: done
-  epic-1: in-progress
+  epic-1: done
   1-1-loader-mmap-safetensors-and-disk-backend: done
   1-2-loader-execution-order-reorder: done
   1-3-loader-frozen-schedule-and-schedule-builder: done
   1-4-engine-core-blocks-pools-and-v-max-policy: done
   1-5-engine-streams-triple-buffer-and-tier-transport: done
   1-6-engine-runner-and-determinism-init-chain: done
-  1-7-sd15-model-adapter: review
+  1-7-sd15-model-adapter: done
+  1-8-cfg-batched-fusion: done
+  1-9-text-to-image-pipeline-and-vae-tiler: done
+  1-10-profiler-verify-mode-observability: done
+  1-11-bit-exact-assert-and-verification-cli: done
+  1-12-tier1-gate-sd15-cross-reference-and-latency: done

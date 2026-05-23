@@ -1,6 +1,6 @@
 # Story 1.7: SD 1.5 Model Adapter
 
-Status: review
+Status: done
 
 ## Story
 

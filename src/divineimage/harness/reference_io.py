@@ -8,6 +8,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+import torch
+
 from divineimage.exceptions import ManifestMismatch
 from divineimage.harness.manifest import ReferenceRunManifest
 
@@ -55,6 +57,22 @@ def load_final_image_bytes(bundle_dir: Path) -> bytes:
     if not tensor_path.is_file():
         raise ManifestMismatch(f"reference_io: missing {FINAL_IMAGE_FILENAME}")
     return tensor_path.read_bytes()
+
+
+def tensor_to_f16_bytes(tensor: torch.Tensor) -> bytes:
+    """Serialize a float16 tensor to raw bytes for AD-9 bundles."""
+    cpu = tensor.detach().to(device="cpu", dtype=torch.float16).contiguous()
+    return cpu.numpy().tobytes()
+
+
+def bytes_to_tensor(payload: bytes, shape: tuple[int, ...]) -> torch.Tensor:
+    """Load raw float16 bytes into a CPU tensor."""
+    expected = math.prod(shape) * 2
+    if len(payload) != expected:
+        raise ManifestMismatch(
+            f"reference_io: tensor byte length {len(payload)} != expected {expected}",
+        )
+    return torch.frombuffer(bytearray(payload), dtype=torch.float16).reshape(shape)
 
 
 def load_manifest(path: Path) -> ReferenceRunManifest:
