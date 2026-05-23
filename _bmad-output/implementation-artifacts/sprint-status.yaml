@@ -13,3 +13,5 @@ development_status:
   0-4-reference-run-manifest-and-capture-cli: done
   0-5-a2-determinism-gate-and-ad-8-env-enforcement: done
   0-6-capture-sd15-reference-and-solo-ci-hook: done
+  epic-1: in-progress
+  1-1-loader-mmap-safetensors-and-disk-backend: review
