@@ -86,4 +86,13 @@ Composer
 
 ## Change Log
 
+- 2026-05-23: Code review patches — load_config docstring AD-12 clarity, CPU device guard on assert_identical_cpu
 - 2026-05-23: Story 0.3 implemented — config package wired, tier1 suite green (14/14)
+
+### Review Findings
+
+- [x] [Review][Patch] `load_config` docstring omits CLI tier of AD-12 precedence [src/divineimage/config/__init__.py:10]
+- [x] [Review][Patch] `assert_identical_cpu` lacks device guard — mixed CPU/CUDA tensors raise `RuntimeError` instead of `BitExactFailure` [src/divineimage/harness/bit_exact_assert.py:14]
+- [x] [Review][Defer] `load_config()` does not accept `cli_mode`; CLI precedence tested via `resolve_run_mode` only — AD-11 CLI wiring lands later [src/divineimage/config/__init__.py:12]
+- [x] [Review][Defer] `apply_global_flags()` implemented but not invoked; no tier1 test (AC #5 verified by grep only) [src/divineimage/config/determinism.py:10]
+- [x] [Review][Defer] Invalid `DIVINEIMAGE_MODE` / untrimmed whitespace raises bare `ValueError` from `load_config()` [src/divineimage/config/schema.py:13]

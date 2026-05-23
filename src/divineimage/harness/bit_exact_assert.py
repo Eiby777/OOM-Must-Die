@@ -12,6 +12,8 @@ class BitExactAsserter:
 
     def assert_identical_cpu(self, expected: torch.Tensor, actual: torch.Tensor) -> None:
         """Assert byte-identical CPU tensors."""
+        if expected.device.type != "cpu" or actual.device.type != "cpu":
+            raise BitExactFailure("bit_exact_assert: expected CPU tensors")
         if expected.shape != actual.shape or expected.dtype != actual.dtype:
             raise BitExactFailure(
                 f"bit_exact_assert: shape/dtype mismatch "
