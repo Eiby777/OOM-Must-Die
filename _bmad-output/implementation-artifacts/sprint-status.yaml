@@ -40,12 +40,19 @@ development_status:
   2b-1-sdxl-native-model-forward: done
   2b-2-pipeline-integration-and-tier2-gate: done
   epic-2b-retrospective: optional
-  epic-3: in-progress
+  epic-3: done
   3-1-flux-adapter-contract-tests-red-first: done
   3-2-flux-model-adapter: done
   3-3-activation-paging-full-path: done
   3-4-disk-fallback-for-tier-3-weights: done
   3-5-tier-3-gate-flux-cross-reference-bit-exact: done
   3-6-a4-latency-gate-and-trip-wires: done
-  3-7-second-checkpoint-swap-proof-jtbd-3: ready-for-dev
+  3-7-second-checkpoint-swap-proof-jtbd-3: done
   epic-3-retrospective: optional
+  epic-3b: backlog
+  3b-1-sd15-block-executor-and-streaming-runner: backlog
+  3b-2-sd15-pipeline-retire-native-monolith: backlog
+  3b-3-flux-native-forward-through-engine-spine: backlog
+  3b-4-unified-pipeline-facade-stub-quarantine: backlog
+  3b-5-epic-3b-gate-full-matrix-self-ref-ad14: backlog
+  epic-3b-retrospective: optional

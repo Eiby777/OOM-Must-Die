@@ -27,3 +27,16 @@ def flux_ref_wall_s() -> float | None:
     if raw is None:
         return None
     return float(raw)
+
+
+def flux_alternate_checkpoint_path() -> Path | None:
+    """Second Flux checkpoint for JTBD-3 swap proof (`DIVINEIMAGE_FLUX_CHECKPOINT_ALT`)."""
+    raw = os.environ.get("DIVINEIMAGE_FLUX_CHECKPOINT_ALT")
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    return path if path.exists() else None
+
+
+def flux_alternate_checkpoint_ready() -> bool:
+    return flux_alternate_checkpoint_path() is not None
