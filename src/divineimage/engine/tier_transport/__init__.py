@@ -22,6 +22,7 @@ class TierTransport:
         self._streams = streams
         self._handlers = {
             (TIER_VRAM, TIER_PINNED): vram_pinned.transfer,
+            (TIER_PINNED, TIER_VRAM): vram_pinned.transfer,
             (TIER_PINNED, TIER_DISK): pinned_disk.transfer,
             (TIER_VRAM, TIER_DISK): vram_disk.transfer,
         }
