@@ -157,3 +157,23 @@ def compute_window_size(
     overlap = window // 2
 
     return window, overlap
+
+
+def compute_strip_batch(
+    max_vram_mb: int,
+    *,
+    height: int,
+    window: int,
+    heaviest_block_mb: int = 986,
+    overhead_per_token_mb: float = 0.27,
+    max_strips: int = 32,
+) -> int:
+    """How many strips fit in a single batch under the VRAM budget.
+
+    With batched strips, peak ≈ block_weight + batch × k × H × window.
+    Returns batch_size ≥ 1.  The caller groups strips in batches of this size.
+    """
+    overhead_budget_mb = max_vram_mb - heaviest_block_mb
+    strip_overhead_mb = overhead_per_token_mb * height * window
+    batch = int(overhead_budget_mb / strip_overhead_mb)
+    return max(1, min(batch, max_strips))
