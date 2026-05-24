@@ -31,8 +31,14 @@ from divineimage.harness.reference_io import (
     validate_reference_bundle,
 )
 from divineimage.models import get_adapter
-from divineimage.pipelines.stub_policy import resolve_use_stub
+from divineimage.models.sdxl import (
+    SDXLAdapter,
+    SDXLStreamingRunner,
+    resolve_sdxl_derived_checkpoint,
+)
+from divineimage.pipelines.stub_policy import resolve_use_stub, use_stub_pipeline
 from divineimage.pipelines.text_to_image import TextToImageConfig, TextToImagePipeline
+from divineimage.vae.decoder import decode_tiled
 
 MODEL_CHOICES = ("sd15", "sdxl", "flux")
 DEFAULT_OUTPUT_SHAPE = (1, 3, 512, 512)
@@ -147,8 +153,70 @@ def build_capture_manifest(
 
 
 def apply_checkpoint(args: argparse.Namespace) -> None:
-    if args.checkpoint is not None:
-        os.environ["DIVINEIMAGE_SD15_CHECKPOINT"] = str(args.checkpoint.expanduser().resolve())
+    if args.checkpoint is None:
+        return
+    resolved = str(args.checkpoint.expanduser().resolve())
+    if args.model == "sdxl":
+        os.environ["DIVINEIMAGE_SDXL_CHECKPOINT"] = resolved
+    else:
+        os.environ["DIVINEIMAGE_SD15_CHECKPOINT"] = resolved
+
+
+def _resolve_sdxl_stub(
+    explicit: bool | None,
+    *,
+    require_native: bool,
+) -> bool:
+    if require_native and use_stub_pipeline():
+        raise RuntimeError(
+            "cli: --mode=prod cannot use DIVINEIMAGE_USE_STUB=1 for sdxl; "
+            "set DIVINEIMAGE_SDXL_CHECKPOINT or pass --checkpoint",
+        )
+    if explicit is not None:
+        if require_native and explicit:
+            raise RuntimeError(
+                "cli: --mode=prod requires native SDXL; "
+                "unset DIVINEIMAGE_USE_STUB and set DIVINEIMAGE_SDXL_CHECKPOINT",
+            )
+        return explicit
+    if use_stub_pipeline():
+        return True
+    try:
+        resolve_sdxl_derived_checkpoint()
+    except RuntimeError as exc:
+        if require_native:
+            raise RuntimeError(
+                "cli: native SDXL requires DIVINEIMAGE_SDXL_CHECKPOINT or --checkpoint "
+                "(or set DIVINEIMAGE_USE_STUB=1 for stub)",
+            ) from exc
+        return True
+    return False
+
+
+def _run_sdxl_native(
+    *,
+    prompt: str,
+    seed: int,
+    config: TextToImageConfig,
+    device: torch.device,
+) -> torch.Tensor:
+    del prompt  # streaming runner uses deterministic latent init from seed only (Story 2.3)
+    derived = resolve_sdxl_derived_checkpoint()
+    result = SDXLStreamingRunner(
+        SDXLAdapter(),
+        derived,
+        device,
+        streaming=True,
+        latent_shape=(4, config.latent_h, config.latent_w),
+        num_steps=config.num_steps,
+    ).run(seed=seed)
+    image = decode_tiled(
+        result.latent,
+        image_h=config.image_h,
+        image_w=config.image_w,
+        tile_size=config.tile_size,
+    )
+    return image.unsqueeze(0)
 
 
 def _require_native(args: argparse.Namespace) -> bool:
@@ -161,12 +229,36 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
     if adapter is None:
         raise RuntimeError(f"cli: unknown model adapter {args.model!r}")
     require_native = _require_native(args)
-    stub = resolve_use_stub(None, require_native=require_native)
-    if args.model == "sd15" and not stub and not torch.cuda.is_available():
-        raise RuntimeError("cli: sd15 native inference requires CUDA")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    steps = 4
+    if args.model == "sdxl":
+        stub = _resolve_sdxl_stub(None, require_native=require_native)
+        steps = 4 if stub else 20
+        config = TextToImageConfig(image_h=512, image_w=512, num_steps=steps)
+        if not stub:
+            if not torch.cuda.is_available():
+                raise RuntimeError("cli: sdxl native inference requires CUDA")
+            return _run_sdxl_native(
+                prompt=args.prompt,
+                seed=args.seed,
+                config=config,
+                device=device,
+            ), False
+        pipeline = TextToImagePipeline(
+            adapter,
+            config=config,
+            device=device,
+            use_stub=True,
+            require_native=require_native,
+        )
+        result = pipeline.run(prompt=args.prompt, seed=args.seed)
+        return result.image.unsqueeze(0), True
+
+    stub = resolve_use_stub(None, require_native=require_native)
     steps = 4 if stub else 20
     config = TextToImageConfig(image_h=512, image_w=512, num_steps=steps)
+    if args.model == "sd15" and not stub and not torch.cuda.is_available():
+        raise RuntimeError("cli: sd15 native inference requires CUDA")
     pipeline = TextToImagePipeline(
         adapter,
         config=config,

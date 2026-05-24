@@ -1,10 +1,12 @@
-"""SDXL derived checkpoint helpers for tier2 streaming tests."""
+"""SDXL checkpoint helpers for tier2/tier3 integration tests."""
 
 from __future__ import annotations
 
 import os
 import struct
 from pathlib import Path
+
+import pytest
 
 from divineimage.models.sdxl import SDXLAdapter
 from utils.safetensors_fixtures import write_safetensors
@@ -16,8 +18,35 @@ def sdxl_checkpoint_path() -> Path | None:
     raw = os.environ.get("DIVINEIMAGE_SDXL_CHECKPOINT")
     if not raw:
         return None
-    path = Path(raw)
-    return path if path.is_dir() or path.is_file() else None
+    path = Path(raw).expanduser()
+    if not path.exists():
+        return None
+    return path.resolve()
+
+
+def resolve_sdxl_derived_checkpoint() -> Path:
+    """Return derived safetensors path from DIVINEIMAGE_SDXL_CHECKPOINT."""
+    path = sdxl_checkpoint_path()
+    if path is None:
+        raise RuntimeError(
+            "sdxl: set DIVINEIMAGE_SDXL_CHECKPOINT to a derived safetensors file or bundle dir",
+        )
+    if path.is_file():
+        return path
+    derived = path / "model.safetensors.derived.safetensors"
+    if derived.is_file():
+        return derived
+    raise RuntimeError(
+        f"sdxl: derived checkpoint not found under {path} "
+        "(expected model.safetensors.derived.safetensors)",
+    )
+
+
+def require_sdxl_checkpoint() -> Path:
+    path = sdxl_checkpoint_path()
+    if path is None:
+        pytest.skip("DIVINEIMAGE_SDXL_CHECKPOINT not set or path missing")
+    return path
 
 
 def write_sdxl_derived_checkpoint(
