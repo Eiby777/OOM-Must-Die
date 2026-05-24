@@ -40,3 +40,10 @@ development_status:
   2b-1-sdxl-native-model-forward: done
   2b-2-pipeline-integration-and-tier2-gate: done
   epic-2b-retrospective: optional
+  epic-3: in-progress
+  3-1-flux-adapter-contract-tests-red-first: done
+  3-2-flux-model-adapter: ready-for-dev
+  3-3-activation-paging-full-path: backlog
+  3-4-disk-fallback-for-tier-3-weights: backlog
+  3-5-tier-3-gate-flux-cross-reference-bit-exact: backlog
+  epic-3-retrospective: optional

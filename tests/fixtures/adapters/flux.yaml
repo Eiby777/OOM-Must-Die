@@ -1,3 +1,66 @@
 model_id: flux
 tier: 3
-
+attention_backend: flash_deterministic
+attention_deterministic: true
+cfg_batch_size: 2
+block_ids:
+  - transformer.x_embedder
+  - transformer.transformer_blocks.0
+  - transformer.transformer_blocks.1
+  - transformer.transformer_blocks.2
+  - transformer.transformer_blocks.3
+  - transformer.transformer_blocks.4
+  - transformer.transformer_blocks.5
+  - transformer.transformer_blocks.6
+  - transformer.transformer_blocks.7
+  - transformer.transformer_blocks.8
+  - transformer.transformer_blocks.9
+  - transformer.transformer_blocks.10
+  - transformer.transformer_blocks.11
+  - transformer.transformer_blocks.12
+  - transformer.transformer_blocks.13
+  - transformer.transformer_blocks.14
+  - transformer.transformer_blocks.15
+  - transformer.transformer_blocks.16
+  - transformer.transformer_blocks.17
+  - transformer.transformer_blocks.18
+  - transformer.single_transformer_blocks.0
+  - transformer.single_transformer_blocks.1
+  - transformer.single_transformer_blocks.2
+  - transformer.single_transformer_blocks.3
+  - transformer.single_transformer_blocks.4
+  - transformer.single_transformer_blocks.5
+  - transformer.single_transformer_blocks.6
+  - transformer.single_transformer_blocks.7
+  - transformer.single_transformer_blocks.8
+  - transformer.single_transformer_blocks.9
+  - transformer.single_transformer_blocks.10
+  - transformer.single_transformer_blocks.11
+  - transformer.single_transformer_blocks.12
+  - transformer.single_transformer_blocks.13
+  - transformer.single_transformer_blocks.14
+  - transformer.single_transformer_blocks.15
+  - transformer.single_transformer_blocks.16
+  - transformer.single_transformer_blocks.17
+  - transformer.single_transformer_blocks.18
+  - transformer.single_transformer_blocks.19
+  - transformer.single_transformer_blocks.20
+  - transformer.single_transformer_blocks.21
+  - transformer.single_transformer_blocks.22
+  - transformer.single_transformer_blocks.23
+  - transformer.single_transformer_blocks.24
+  - transformer.single_transformer_blocks.25
+  - transformer.single_transformer_blocks.26
+  - transformer.single_transformer_blocks.27
+  - transformer.single_transformer_blocks.28
+  - transformer.single_transformer_blocks.29
+  - transformer.single_transformer_blocks.30
+  - transformer.single_transformer_blocks.31
+  - transformer.single_transformer_blocks.32
+  - transformer.single_transformer_blocks.33
+  - transformer.single_transformer_blocks.34
+  - transformer.single_transformer_blocks.35
+  - transformer.single_transformer_blocks.36
+  - transformer.single_transformer_blocks.37
+  - transformer.norm_out
+  - transformer.proj_out
