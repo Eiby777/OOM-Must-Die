@@ -235,12 +235,13 @@ class SD15StreamingRunner:
                     self._memory.block_pool.release_vram(block_id)
                 del weight
                 module.to("cpu")
-                del module
-                import gc
-                gc.collect()
-                torch.cuda.empty_cache()
         if ctx.noise_pred is None:
             raise RuntimeError("sd15_streaming: UNet step did not produce noise_pred")
+        del weight
+        import gc
+        gc.collect()
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
         return ctx.noise_pred
 
     def _get_block_module(self, block_id: str) -> torch.nn.Module:

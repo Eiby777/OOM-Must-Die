@@ -172,8 +172,13 @@ class SD15Native:
         uncond: torch.Tensor,
         num_steps: int | None = None,
         guidance_scale: float | None = None,
+        use_strips: bool = False,
     ) -> torch.Tensor:
-        """Sequential CFG: two UNet passes instead of batched, halving attention VRAM."""
+        """Sequential CFG denoising, optionally via overlapping strips.
+
+        When use_strips=True, the latent is processed in vertical strips
+        to cap peak VRAM at ~window² rather than full spatial grid.
+        """
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
         self._scheduler.set_timesteps(steps, self.device)
@@ -186,19 +191,32 @@ class SD15Native:
             num_steps=steps,
             native_forward=True,
         )
+        if use_strips:
+            from divineimage.models.sd15.stripping import StrippingDenoiser
+            stripper = StrippingDenoiser(runner)
+
         current = latents
         for timestep in self._scheduler.timesteps:
             t = int(timestep)
             latent_input = self._scheduler.scale_model_input(current, t)
-            # Pass 1: unconditional (batch=1)
-            noise_pred_u = runner.run_unet_step(
-                latent_input, timestep=t, encoder_hidden_states=uncond,
-            )
-            # Pass 2: conditional (batch=1)
-            noise_pred_c = runner.run_unet_step(
-                latent_input, timestep=t, encoder_hidden_states=cond,
-            )
-            # CFG: pred = uncond + scale * (cond - uncond)
+            if use_strips:
+                noise_pred_u = stripper.denoise_step(
+                    latent_input, timestep=t, encoder_hidden_states=uncond,
+                )
+                import gc
+                gc.collect()
+                torch.cuda.synchronize()
+                torch.cuda.empty_cache()
+                noise_pred_c = stripper.denoise_step(
+                    latent_input, timestep=t, encoder_hidden_states=cond,
+                )
+            else:
+                noise_pred_u = runner.run_unet_step(
+                    latent_input, timestep=t, encoder_hidden_states=uncond,
+                )
+                noise_pred_c = runner.run_unet_step(
+                    latent_input, timestep=t, encoder_hidden_states=cond,
+                )
             guided = noise_pred_u + scale * (noise_pred_c - noise_pred_u)
             current = self._scheduler.step(guided.squeeze(0), t, current.squeeze(0)).unsqueeze(0)
         return current.squeeze(0)
@@ -213,8 +231,12 @@ class SD15Native:
         seed: int,
         num_steps: int | None = None,
         guidance_scale: float | None = None,
+        use_strips: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor, bool]:
-        """Return (image CHW float16 on CPU, latent CHW f16, text_encoder_evicted)."""
+        """Return (image CHW float16 on CPU, latent CHW f16, text_encoder_evicted).
+
+        Set use_strips=True for low-VRAM mode (processes latent in overlapping strips).
+        """
         cond, uncond = self.encode_prompt(prompt)
         evicted = self.evict_text_encoder()
         latents = self._init_latents(seed)
@@ -224,6 +246,7 @@ class SD15Native:
             uncond=uncond,
             num_steps=num_steps,
             guidance_scale=guidance_scale,
+            use_strips=use_strips,
         )
         image = self.decode(latent).cpu()
         return image, latent.cpu(), evicted
