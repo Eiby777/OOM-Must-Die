@@ -93,7 +93,7 @@ class DDIMScheduler:
         if eta > 0:
             noise = torch.randn_like(sample)
             prev_sample = prev_sample + std_dev_t * noise
-        return prev_sample
+        return prev_sample.to(dtype=sample.dtype)
 
     def add_noise(
         self,

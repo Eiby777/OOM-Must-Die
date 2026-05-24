@@ -207,42 +207,44 @@ class SD15StreamingRunner:
         """Execute one CFG-batched UNet forward through the streaming block schedule."""
         if not self._native_forward:
             raise RuntimeError("sd15_streaming: run_unet_step requires native_forward=True")
-        ctx = UNetExecutionContext(
-            sample=sample,
-            encoder_hidden_states=encoder_hidden_states,
-            timestep=torch.tensor([timestep], device=self._device, dtype=torch.long),
-        )
-        for block_id in self._schedule.execution_order:
-            plan = self._plans_by_id[block_id]
-            byte_size = self._block_byte_sizes[block_id]
-            weight, _transfer_ms = self._resolve_weight(block_id, plan, byte_size)
-            module = self._get_block_module(block_id)
-            if block_id == _RESIDENT_BLOCK_ID:
-                prefix = "unet."
-            else:
-                prefix = f"{block_id}."
-            load_block_weights(
-                module,
-                weight,
-                plan.tensor_names,
-                self._tensor_infos,
-                device=self._device,
-                key_prefix=prefix,
-            )
-            ctx = execute_block(ctx, block_id, module)
-            if self._streaming and plan.residency_class is not ResidencyClass.RESIDENT:
-                if block_id in self._memory.block_pool.resident_block_ids():
-                    self._memory.block_pool.release_vram(block_id)
-                del weight
-                module.to("cpu")
-        if ctx.noise_pred is None:
-            raise RuntimeError("sd15_streaming: UNet step did not produce noise_pred")
-        del weight
         import gc
-        gc.collect()
-        torch.cuda.synchronize()
-        torch.cuda.empty_cache()
-        return ctx.noise_pred
+        with torch.no_grad():
+            ctx = UNetExecutionContext(
+                sample=sample,
+                encoder_hidden_states=encoder_hidden_states,
+                timestep=torch.tensor([timestep], device=self._device, dtype=torch.long),
+            )
+            for block_id in self._schedule.execution_order:
+                plan = self._plans_by_id[block_id]
+                byte_size = self._block_byte_sizes[block_id]
+                weight, _transfer_ms = self._resolve_weight(block_id, plan, byte_size)
+                module = self._get_block_module(block_id)
+                if block_id == _RESIDENT_BLOCK_ID:
+                    prefix = "unet."
+                else:
+                    prefix = f"{block_id}."
+                load_block_weights(
+                    module,
+                    weight,
+                    plan.tensor_names,
+                    self._tensor_infos,
+                    device=self._device,
+                    key_prefix=prefix,
+                )
+                ctx = execute_block(ctx, block_id, module)
+                if self._streaming and plan.residency_class is not ResidencyClass.RESIDENT:
+                    if block_id in self._memory.block_pool.resident_block_ids():
+                        self._memory.block_pool.release_vram(block_id)
+                    del weight
+                    module.to("cpu")
+                    del module
+                    torch.cuda.empty_cache()
+            if ctx.noise_pred is None:
+                raise RuntimeError("sd15_streaming: UNet step did not produce noise_pred")
+            gc.collect()
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+            return ctx.noise_pred
 
     def _get_block_module(self, block_id: str) -> torch.nn.Module:
         return create_block_module(block_id)
