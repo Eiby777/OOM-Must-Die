@@ -16,3 +16,14 @@ def flux_checkpoint_env_path() -> Path | None:
 
 def flux_checkpoint_path() -> Path | None:
     return flux_checkpoint_env_path()
+
+
+def flux_checkpoint_ready() -> bool:
+    return flux_checkpoint_path() is not None
+
+
+def flux_ref_wall_s() -> float | None:
+    raw = os.environ.get("DIVINEIMAGE_FLUX_REF_WALL_S")
+    if raw is None:
+        return None
+    return float(raw)

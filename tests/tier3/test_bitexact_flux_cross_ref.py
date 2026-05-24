@@ -1,17 +1,23 @@
-"""Story 3.5 tier3 gate: Flux cross-reference, AD-14, and self-ref scaffold."""
+"""Story 3.5 / 3.6 tier3 gate: Flux cross-ref, A4 latency, trip wires, AD-14."""
 
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import pytest
 
 from divineimage.cli import main
+from divineimage.harness.trip_wires import (
+    evaluate_trip_wires,
+    flux_latency_within_ceiling,
+)
 from divineimage.models import get_adapter
 from divineimage.models.flux import FluxAdapter
 from utils.ad14_gate import assert_core_dirs_unchanged_since_sdxl_closure
-from utils.flux_checkpoint import flux_checkpoint_path
+from utils.flux_checkpoint import flux_checkpoint_path, flux_checkpoint_ready, flux_ref_wall_s
+from utils.trip_wire_evidence import load_trip_wire_evidence_from_env
 
 pytestmark = pytest.mark.gpu
 
@@ -81,6 +87,46 @@ def test_flux_checkpoint_swap_uses_same_adapter_file() -> None:
 )
 def test_ad14_core_dirs_unchanged_since_sdxl_closure() -> None:
     assert_core_dirs_unchanged_since_sdxl_closure()
+
+
+def test_flux_prod_latency_within_ten_x_reference(tmp_path: Path) -> None:
+    if not flux_checkpoint_ready():
+        pytest.skip("DIVINEIMAGE_FLUX_CHECKPOINT not set for latency gate")
+    reference_s = flux_ref_wall_s()
+    if reference_s is None:
+        pytest.skip("DIVINEIMAGE_FLUX_REF_WALL_S not set for latency gate")
+    if os.environ.get("DIVINEIMAGE_USE_STUB", "").strip() in {"1", "true", "yes"}:
+        pytest.skip("flux native prod latency requires native forward (stub active)")
+    bundle = tmp_path / "flux-latency-smoke"
+    start = time.perf_counter()
+    code = _run_cli(
+        [
+            "generate",
+            "--model",
+            "flux",
+            "--prompt",
+            "latency-smoke",
+            "--seed",
+            "1",
+            "--reference",
+            str(bundle),
+            "--mode",
+            "prod",
+            *_checkpoint_args(),
+        ],
+    )
+    elapsed = time.perf_counter() - start
+    assert code == 0
+    assert flux_latency_within_ceiling(elapsed, reference_s)
+
+
+def test_flux_m3_trip_wires_evaluated_without_meta2_abandon() -> None:
+    evidence = load_trip_wire_evidence_from_env()
+    result = evaluate_trip_wires(evidence)
+    assert not result.meta2_abandon_recommended, (
+        f"Meta-2 abandon: ship SDXL Bit-Exact as v1 when ≥3 trip wires fire; "
+        f"fired={result.fired!r}"
+    )
 
 
 def test_flux_stub_verify_self_ref_roundtrip(tmp_path: Path) -> None:

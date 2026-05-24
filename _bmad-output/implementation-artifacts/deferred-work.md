@@ -104,4 +104,14 @@ Per product decision: tier3 **model tests** (cross-ref, latency, full UJ-2 Bit-E
 - **Flux cross-ref vs vast.ai bundle** — `tests/tier3/test_bitexact_flux_cross_ref.py::test_bitexact_flux_cross_ref` skips without `references/flux_vast_24gb/`; gate wired, execution deferred until native Flux forward
 - **AD-14 since SDXL closure on Epic 3 tier3** — `test_ad14_core_dirs_unchanged_since_sdxl_closure` skipped; FR-7/FR-9 stories 3.3/3.4 modified protected core dirs by design; re-baseline when Flux native lands
 - **Flux native inference / prod mode** — `run_pipeline` raises for `--model flux --mode=prod`; stub verify scaffold only until Epic 3 native forward story
-- **Flux latency ≤ 10× reference (Story 3.6)** — requires native forward + `DIVINEIMAGE_FLUX_REF_WALL_S` from vast.ai capture
+
+## Resolved in Story 3.6 (2026-05-24)
+
+- **Flux latency gate wiring** — `test_flux_prod_latency_within_ten_x_reference` requires `DIVINEIMAGE_FLUX_REF_WALL_S` + native prod; skips until forward lands
+- **M3 trip wire evaluator** — `harness/trip_wires.py` + tier2/tier3 Meta-2 gate; ADR only when evidence env telemetry fires wires
+
+## Deferred from: Story 3.6 — A4 execution (2026-05-24)
+
+- **Flux prod latency vs vast.ai reference** — gate wired at 10× ceiling; execution deferred until native Flux forward + `DIVINEIMAGE_FLUX_REF_WALL_S` from capture
+- **Stretch ≤ 5× documentation** — informational when M3 capture achieves stretch target
+- **Live trip wire telemetry** — optional env vars (`DIVINEIMAGE_MMAP_RAW_BW_RATIO`, etc.) for M3 session; default scaffold assumes no wires fire
