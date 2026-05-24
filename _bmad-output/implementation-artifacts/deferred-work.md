@@ -98,3 +98,10 @@ Per product decision: tier3 **model tests** (cross-ref, latency, full UJ-2 Bit-E
 - **A3 hardware concurrent stream overlap** — optional hardening beyond roofline formula [src/divineimage/models/sdxl/streaming.py]
 - **Explicit LSB threshold in tier3 cross-ref test** — CLI verify path handles perceptual assert internally; may tighten in Epic 3
 - **Full GPU native test suite in CI** — `test_sdxl_native_forward.py` / slow self-ref require local diffusers checkpoint; CI runs tier1 + fast tier2 only until reference infra lands
+
+## Deferred from: Story 3.5 — Flux tier3 gate scaffold (2026-05-24)
+
+- **Flux cross-ref vs vast.ai bundle** — `tests/tier3/test_bitexact_flux_cross_ref.py::test_bitexact_flux_cross_ref` skips without `references/flux_vast_24gb/`; gate wired, execution deferred until native Flux forward
+- **AD-14 since SDXL closure on Epic 3 tier3** — `test_ad14_core_dirs_unchanged_since_sdxl_closure` skipped; FR-7/FR-9 stories 3.3/3.4 modified protected core dirs by design; re-baseline when Flux native lands
+- **Flux native inference / prod mode** — `run_pipeline` raises for `--model flux --mode=prod`; stub verify scaffold only until Epic 3 native forward story
+- **Flux latency ≤ 10× reference (Story 3.6)** — requires native forward + `DIVINEIMAGE_FLUX_REF_WALL_S` from vast.ai capture

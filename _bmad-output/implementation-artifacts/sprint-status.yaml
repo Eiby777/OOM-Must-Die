@@ -45,5 +45,6 @@ development_status:
   3-2-flux-model-adapter: done
   3-3-activation-paging-full-path: done
   3-4-disk-fallback-for-tier-3-weights: done
-  3-5-tier-3-gate-flux-cross-reference-bit-exact: ready-for-dev
+  3-5-tier-3-gate-flux-cross-reference-bit-exact: done
+  3-6-a4-latency-gate-and-trip-wires: ready-for-dev
   epic-3-retrospective: optional

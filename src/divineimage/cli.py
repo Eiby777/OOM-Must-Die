@@ -157,6 +157,8 @@ def apply_checkpoint(args: argparse.Namespace) -> None:
     resolved = str(args.checkpoint.expanduser().resolve())
     if args.model == "sdxl":
         os.environ["DIVINEIMAGE_SDXL_CHECKPOINT"] = resolved
+    elif args.model == "flux":
+        os.environ["DIVINEIMAGE_FLUX_CHECKPOINT"] = resolved
     else:
         os.environ["DIVINEIMAGE_SD15_CHECKPOINT"] = resolved
 
@@ -246,6 +248,29 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
             device=device,
             use_stub=True,
             require_native=require_native,
+        )
+        result = pipeline.run(prompt=args.prompt, seed=args.seed)
+        return result.image.unsqueeze(0), True
+
+    if args.model == "flux":
+        if require_native:
+            raise RuntimeError(
+                "cli: flux native inference is not implemented yet; "
+                "use stub verify scaffold (DIVINEIMAGE_USE_STUB=1)",
+            )
+        config = TextToImageConfig(
+            image_h=1024,
+            image_w=1024,
+            latent_h=128,
+            latent_w=128,
+            num_steps=4,
+        )
+        pipeline = TextToImagePipeline(
+            adapter,
+            config=config,
+            device=device,
+            use_stub=True,
+            require_native=False,
         )
         result = pipeline.run(prompt=args.prompt, seed=args.seed)
         return result.image.unsqueeze(0), True
