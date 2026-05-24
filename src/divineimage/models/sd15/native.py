@@ -1,0 +1,218 @@
+"""Native SD 1.5 inference orchestrator — CLIP, UNet, DDIM, VAE."""
+
+from __future__ import annotations
+
+import gc
+from dataclasses import dataclass
+from pathlib import Path
+
+import torch
+from transformers import CLIPTokenizer
+
+from divineimage.config.determinism import apply_global_flags
+from divineimage.engine.cfg_fusion import (
+    combine_noise_preds,
+    split_batched_noise_preds,
+)
+from divineimage.loader.safetensors_reader import SafetensorsReader
+from divineimage.models.sd15.checkpoint import (
+    open_component_reader,
+    resolve_checkpoint_paths,
+    resolve_sd15_checkpoint,
+)
+from divineimage.models.sd15.clip import CLIPTextModel
+from divineimage.models.sd15.scheduler import DDIMScheduler
+from divineimage.models.sd15.unet import SD15UNet
+from divineimage.models.sd15.vae import SD15VAEDecoder, decode_latent
+from divineimage.models.sd15.weights import load_state_dict
+
+
+@dataclass(frozen=True)
+class SD15NativeConfig:
+    num_steps: int = 20
+    guidance_scale: float = 7.5
+    height: int = 512
+    width: int = 512
+
+
+def _load_module_state(
+    module: torch.nn.Module,
+    reader: SafetensorsReader,
+    *,
+    device: torch.device,
+    prefix: str = "",
+) -> None:
+    state = load_state_dict(reader, device=torch.device("cpu"), prefix=prefix)
+    missing, unexpected = module.load_state_dict(state, strict=False)
+    if missing:
+        raise RuntimeError(
+            f"sd15/native: missing weights for {type(module).__name__}: {missing[:5]}"
+        )
+    if unexpected:
+        raise RuntimeError(
+            f"sd15/native: unexpected weights for {type(module).__name__}: {unexpected[:5]}"
+        )
+    module.to(device=device)
+
+
+def _load_decoder_state(
+    decoder: torch.nn.Module,
+    reader: SafetensorsReader,
+    *,
+    device: torch.device,
+    prefix: str,
+) -> None:
+    state = load_state_dict(reader, device=torch.device("cpu"), prefix=prefix)
+    missing, unexpected = decoder.load_state_dict(state, strict=False)
+    if missing:
+        raise RuntimeError(f"sd15/native: VAE missing weights: {missing[:5]}")
+    if unexpected:
+        raise RuntimeError(f"sd15/native: VAE unexpected weights: {unexpected[:5]}")
+    decoder.to(device=device)
+
+
+class SD15Native:
+    """Load SD 1.5 from safetensors and run native forward on CUDA."""
+
+    def __init__(
+        self,
+        device: torch.device,
+        *,
+        checkpoint: str | Path | None = None,
+        config: SD15NativeConfig | None = None,
+    ) -> None:
+        if device.type != "cuda":
+            raise RuntimeError("sd15/native: native SD 1.5 forward requires CUDA")
+        apply_global_flags()
+        self.device = device
+        self.config = config or SD15NativeConfig()
+        paths = resolve_checkpoint_paths(resolve_sd15_checkpoint(checkpoint))
+        self._paths = paths
+        self._tokenizer = self._load_tokenizer(paths)
+        self._text_encoder = self._load_text_encoder(paths)
+        self._unet = self._load_unet(paths)
+        self._vae = self._load_vae(paths)
+        self._scheduler = DDIMScheduler()
+
+    @staticmethod
+    def _load_tokenizer(paths) -> CLIPTokenizer:
+        if paths.tokenizer_dir is not None:
+            return CLIPTokenizer.from_pretrained(str(paths.tokenizer_dir))
+        return CLIPTokenizer.from_pretrained("openai/clip-vit-large-patch14")
+
+    def _load_text_encoder(self, paths) -> CLIPTextModel:
+        model = CLIPTextModel()
+        with open_component_reader(paths.text_encoder) as reader:
+            _load_module_state(model, reader, device=self.device)
+        model.eval()
+        return model.half()
+
+    def _load_unet(self, paths) -> SD15UNet:
+        model = SD15UNet()
+        with open_component_reader(paths.unet) as reader:
+            _load_module_state(model, reader, device=self.device)
+        model.eval()
+        return model.half()
+
+    def _load_vae(self, paths) -> SD15VAEDecoder:
+        model = SD15VAEDecoder()
+        with open_component_reader(paths.vae) as reader:
+            _load_decoder_state(model.decoder, reader, device=self.device, prefix="decoder.")
+        model.eval()
+        return model.half()
+
+    def _ensure_text_encoder_on_device(self) -> None:
+        if next(self._text_encoder.parameters()).device != self.device:
+            self._text_encoder.to(self.device)
+
+    def _encode(self, prompt: str) -> torch.Tensor:
+        self._ensure_text_encoder_on_device()
+        tokens = self._tokenizer(
+            prompt,
+            padding="max_length",
+            max_length=77,
+            truncation=True,
+            return_tensors="pt",
+        )
+        input_ids = tokens.input_ids.to(self.device)
+        with torch.inference_mode():
+            return self._text_encoder(input_ids)
+
+    def encode_prompt(self, prompt: str) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return (cond, uncond) embeddings."""
+        cond = self._encode(prompt)
+        uncond = self._encode("")
+        return cond, uncond
+
+    def evict_text_encoder(self) -> bool:
+        self._text_encoder.to("cpu")
+        gc.collect()
+        torch.cuda.empty_cache()
+        param = next(self._text_encoder.parameters())
+        return param.device.type == "cpu"
+
+    def _init_latents(self, seed: int) -> torch.Tensor:
+        generator = torch.Generator(device=self.device).manual_seed(seed)
+        latents = torch.randn(
+            (1, 4, self.config.height // 8, self.config.width // 8),
+            generator=generator,
+            dtype=torch.float16,
+            device=self.device,
+        )
+        return latents * self._scheduler.init_noise_sigma
+
+    def denoise(
+        self,
+        latents: torch.Tensor,
+        *,
+        cond: torch.Tensor,
+        uncond: torch.Tensor,
+        num_steps: int | None = None,
+        guidance_scale: float | None = None,
+    ) -> torch.Tensor:
+        steps = num_steps if num_steps is not None else self.config.num_steps
+        scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
+        self._scheduler.set_timesteps(steps, self.device)
+        context = torch.cat([uncond, cond], dim=0)
+
+        for timestep in self._scheduler.timesteps:
+            latent_model_input = torch.cat([latents, latents], dim=0)
+            latent_model_input = self._scheduler.scale_model_input(
+                latent_model_input, int(timestep)
+            )
+            with torch.inference_mode():
+                noise_pred = self._unet(
+                    latent_model_input,
+                    timestep,
+                    encoder_hidden_states=context,
+                )
+            pred_u, pred_c = split_batched_noise_preds(noise_pred)
+            guided = combine_noise_preds(pred_u, pred_c, scale).unsqueeze(0)
+            latents = self._scheduler.step(guided.squeeze(0), int(timestep), latents.squeeze(0))
+            latents = latents.unsqueeze(0)
+        return latents.squeeze(0)
+
+    def decode(self, latent: torch.Tensor) -> torch.Tensor:
+        return decode_latent(self._vae, latent)
+
+    def generate(
+        self,
+        *,
+        prompt: str,
+        seed: int,
+        num_steps: int | None = None,
+        guidance_scale: float | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, bool]:
+        """Return (image CHW float16 on CPU, latent CHW f16, text_encoder_evicted)."""
+        cond, uncond = self.encode_prompt(prompt)
+        evicted = self.evict_text_encoder()
+        latents = self._init_latents(seed)
+        latent = self.denoise(
+            latents,
+            cond=cond,
+            uncond=uncond,
+            num_steps=num_steps,
+            guidance_scale=guidance_scale,
+        )
+        image = self.decode(latent).cpu()
+        return image, latent.cpu(), evicted

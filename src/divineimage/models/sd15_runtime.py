@@ -1,15 +1,10 @@
-"""SD 1.5 local inference via diffusers bridge (until custom UNet lands)."""
+"""SD 1.5 diffusers bridge — dev-only smoke helper (Epic 1B quarantine)."""
 
 from __future__ import annotations
 
-import gc
 import os
 from dataclasses import dataclass
 from pathlib import Path
-
-import torch
-from diffusers import StableDiffusionPipeline
-from PIL import Image
 
 DEFAULT_SD15_MODEL = "runwayml/stable-diffusion-v1-5"
 
@@ -33,49 +28,64 @@ def use_stub_pipeline() -> bool:
     return os.environ.get("DIVINEIMAGE_USE_STUB", "") == "1"
 
 
-def _hf_token() -> str | None:
-    return os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or None
+def _require_diffusers():
+    try:
+        import diffusers  # noqa: F401
+    except ImportError as exc:
+        raise RuntimeError(
+            "sd15_runtime: install optional smoke deps with `uv sync --extra smoke`",
+        ) from exc
 
 
 class SD15Runtime:
-    """Load SD 1.5 once and run text→image on local CUDA."""
+    """Deprecated diffusers bridge — use SD15Native for production inference."""
 
-    def __init__(
-        self,
-        device: torch.device,
-        *,
-        config: SD15RuntimeConfig | None = None,
-    ) -> None:
+    def __init__(self, device, *, config: SD15RuntimeConfig | None = None) -> None:
+        _require_diffusers()
+        import gc
+
+        import torch
+        from diffusers import StableDiffusionPipeline
+        from PIL import Image
+
         if device.type != "cuda":
             raise RuntimeError("sd15_runtime: SD 1.5 local inference requires CUDA")
+        self._torch = torch
+        self._Image = Image
+        self._gc = gc
+        self._StableDiffusionPipeline = StableDiffusionPipeline
         self.device = device
         self.config = config or SD15RuntimeConfig(model_id_or_path=resolve_sd15_model_path())
-        self._pipe: StableDiffusionPipeline | None = None
+        self._pipe = None
 
-    def _load_pipeline(self) -> StableDiffusionPipeline:
+    def _load_pipeline(self):
         if self._pipe is not None:
             return self._pipe
         model = self.config.model_id_or_path
         local_only = Path(model).is_dir()
-        pipe = StableDiffusionPipeline.from_pretrained(
+        token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+        pipe = self._StableDiffusionPipeline.from_pretrained(
             model,
-            torch_dtype=torch.float16,
+            torch_dtype=self._torch.float16,
             safety_checker=None,
             requires_safety_checker=False,
             local_files_only=local_only,
-            token=_hf_token(),
+            token=token or None,
         )
         pipe = pipe.to(self.device)
         pipe.enable_attention_slicing()
         self._pipe = pipe
         return pipe
 
-    @staticmethod
-    def _pil_to_chw_f16(image: Image.Image) -> torch.Tensor:
+    def _pil_to_chw_f16(self, image):
         rgb = image.convert("RGB")
         width, height = rgb.size
-        data = torch.tensor(list(rgb.getdata()), dtype=torch.float32).reshape(height, width, 3)
-        return (data.permute(2, 0, 1) / 255.0).to(torch.float16)
+        data = self._torch.tensor(list(rgb.getdata()), dtype=self._torch.float32).reshape(
+            height,
+            width,
+            3,
+        )
+        return (data.permute(2, 0, 1) / 255.0).to(self._torch.float16)
 
     def generate(
         self,
@@ -84,14 +94,12 @@ class SD15Runtime:
         seed: int,
         num_steps: int | None = None,
         guidance_scale: float | None = None,
-    ) -> tuple[torch.Tensor, bool]:
-        """Return (image CHW float16 on CPU, text_encoder_evicted)."""
+    ):
         pipe = self._load_pipeline()
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
-        generator = torch.Generator(device=self.device).manual_seed(seed)
-
-        with torch.inference_mode():
+        generator = self._torch.Generator(device=self.device).manual_seed(seed)
+        with self._torch.inference_mode():
             result = pipe(
                 prompt=prompt,
                 num_inference_steps=steps,
@@ -102,11 +110,10 @@ class SD15Runtime:
             )
             if pipe.text_encoder is not None:
                 pipe.text_encoder.to("cpu")
-            gc.collect()
-            torch.cuda.empty_cache()
+            self._gc.collect()
+            self._torch.cuda.empty_cache()
             text_encoder_evicted = pipe.text_encoder is None or next(
                 pipe.text_encoder.parameters(),
             ).device.type == "cpu"
-
         image = self._pil_to_chw_f16(result.images[0])
         return image, text_encoder_evicted

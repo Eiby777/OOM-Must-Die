@@ -6,7 +6,6 @@ from divineimage.models.protocol import AttentionConfig
 
 MODEL_ID = "sd15"
 
-# SD 1.5 UNet execution order (forward pass). Tensor names use these prefixes.
 _UNET_BLOCK_IDS: tuple[str, ...] = (
     "unet.conv_in",
     "unet.down.0",

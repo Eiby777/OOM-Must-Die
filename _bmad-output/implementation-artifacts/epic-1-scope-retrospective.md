@@ -35,3 +35,22 @@ Insert **Epic 1B** between Epic 1 and Epic 2. Epic 1 remains **done** for infras
 ## Epic 2 gate unchanged
 
 Do not start Epic 2 until Epic 1B done signal: `divineimage generate` produces image via **native** stack (no diffusers), self-ref byte-identical on 3060, Story 1B-2 gate green.
+
+## Epic 1B completion (2026-05-23)
+
+**Delivered (UJ-1 minimum met):**
+
+- Native stack: CLIP + UNet (math SDP) + DDIM + VAE under `src/divineimage/models/sd15/`
+- Checkpoint via `DIVINEIMAGE_SD15_CHECKPOINT` or `--checkpoint` (mmap `SafetensorsReader`)
+- `TextToImagePipeline._run_real()` → `SD15Native` (no diffusers in runtime deps)
+- `divineimage generate --mode=prod` writes `output.png` + `final_image.f16`
+- Self-ref byte-identical on RTX 3060; `verify` roundtrip passes locally
+- `diffusers` → `[project.optional-dependencies].smoke`; `sd15_runtime.py` quarantined (lazy import)
+
+**Not in Epic 1B scope (Epic 2+):**
+
+- UNet forward through Engine / runner / Schedule / block streaming
+- Peak VRAM ≤ V_max enforcement on native generate path (AC 1B-2 #6 partial — wall-clock latency only)
+- Cross-ref vs external 24 GB reference bundle (optional; requires local `references/sd15_vast_24gb`)
+
+**Stories:** 1B-1, 1B-2 → `review` (awaiting code review before `done`).

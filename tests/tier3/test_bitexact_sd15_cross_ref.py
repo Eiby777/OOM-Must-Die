@@ -15,6 +15,42 @@ from divineimage.models import get_adapter
 pytestmark = [pytest.mark.gpu, pytest.mark.reference]
 
 REFERENCE_BUNDLE = Path("references/sd15_vast_24gb")
+_HF_SNAPSHOT = Path(
+    "/home/eiby/.cache/huggingface/hub/models--runwayml--stable-diffusion-v1-5/snapshots/"
+    "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
+)
+
+
+def _bundle_ready() -> bool:
+    return (REFERENCE_BUNDLE / "manifest.json").is_file() and (
+        REFERENCE_BUNDLE / "final_image.f16"
+    ).is_file()
+
+
+def _checkpoint_ready() -> bool:
+    env = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
+    if env and Path(env).exists():
+        return True
+    return _HF_SNAPSHOT.is_dir()
+
+
+def _checkpoint_args() -> list[str]:
+    checkpoint = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
+    if checkpoint:
+        return ["--checkpoint", checkpoint]
+    if _HF_SNAPSHOT.is_dir():
+        return ["--checkpoint", str(_HF_SNAPSHOT)]
+    return []
+
+
+@pytest.fixture(autouse=True)
+def _ensure_native_checkpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    checkpoint = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
+    if checkpoint:
+        monkeypatch.setenv("DIVINEIMAGE_SD15_CHECKPOINT", checkpoint)
+    elif _HF_SNAPSHOT.is_dir():
+        monkeypatch.setenv("DIVINEIMAGE_SD15_CHECKPOINT", str(_HF_SNAPSHOT))
+    monkeypatch.delenv("DIVINEIMAGE_USE_STUB", raising=False)
 
 
 def _bundle_ready() -> bool:
@@ -48,6 +84,8 @@ def test_bitexact_sd15_cross_ref() -> None:
 
 
 def test_prod_latency_within_two_x_reference() -> None:
+    if not _checkpoint_ready():
+        pytest.skip("native checkpoint not available for latency gate")
     start = time.perf_counter()
     code = _run_cli(
         [
@@ -62,6 +100,7 @@ def test_prod_latency_within_two_x_reference() -> None:
             "/tmp/divineimage-latency-smoke",
             "--mode",
             "prod",
+            *_checkpoint_args(),
         ],
     )
     elapsed = time.perf_counter() - start

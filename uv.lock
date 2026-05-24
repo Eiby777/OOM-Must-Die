@@ -255,13 +255,17 @@ version = "0.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "accelerate" },
-    { name = "diffusers" },
     { name = "huggingface-hub" },
     { name = "pillow" },
     { name = "python-dotenv" },
     { name = "safetensors" },
     { name = "torch" },
     { name = "transformers" },
+]
+
+[package.optional-dependencies]
+smoke = [
+    { name = "diffusers" },
 ]
 
 [package.dev-dependencies]
@@ -275,7 +279,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "accelerate", specifier = ">=1.13.0" },
-    { name = "diffusers", specifier = ">=0.37.1" },
+    { name = "diffusers", marker = "extra == 'smoke'", specifier = ">=0.37.1" },
     { name = "huggingface-hub", specifier = ">=1.16.1" },
     { name = "pillow", specifier = ">=12.2.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
@@ -283,6 +287,7 @@ requires-dist = [
     { name = "torch", specifier = ">=2.12.0", index = "https://download.pytorch.org/whl/cu130" },
     { name = "transformers", specifier = ">=5.9.0" },
 ]
+provides-extras = ["smoke"]
 
 [package.metadata.requires-dev]
 dev = [

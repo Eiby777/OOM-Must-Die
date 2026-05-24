@@ -1,6 +1,6 @@
 # Story 1B-1: SD 1.5 Native Model Forward
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -20,21 +20,21 @@ So that the engine can denoise and decode without diffusers (M1 / UJ-1 foundatio
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Checkpoint resolution + tensor load (AC: #1)
-  - [ ] Env/CLI checkpoint path; reuse `SafetensorsReader` / derived reorder path where applicable
-- [ ] Task 2: CLIP text encoder (AC: #2)
-  - [ ] Encode prompt + empty uncond; eviction after embedding
-- [ ] Task 3: UNet forward (AC: #3, #4)
-  - [ ] Module(s) under `models/sd15/` (respect ~200 LOC/file soft cap)
-  - [ ] Math SDP attention; batched CFG compatible with `engine/cfg_fusion.py`
-- [ ] Task 4: Scheduler + VAE (AC: #4, #5)
-  - [ ] Deterministic DDIM/Euler aligned with FR-13
-  - [ ] VAE decode latent → CHW float16
-- [ ] Task 5: Tier2 GPU tests (AC: #6)
-  - [ ] `tests/tier2/test_sd15_native_forward.py`
-- [ ] Task 6: Validate (AC: #1–#7)
-  - [ ] `uv run ruff check .`
-  - [ ] `uv run pytest tests/tier1/ tests/tier2/ -q -m "not slow"`
+- [x] Task 1: Checkpoint resolution + tensor load (AC: #1)
+  - [x] Env/CLI checkpoint path; reuse `SafetensorsReader` / derived reorder path where applicable
+- [x] Task 2: CLIP text encoder (AC: #2)
+  - [x] Encode prompt + empty uncond; eviction after embedding
+- [x] Task 3: UNet forward (AC: #3, #4)
+  - [x] Module(s) under `models/sd15/` (respect ~200 LOC/file soft cap)
+  - [x] Math SDP attention; batched CFG compatible with `engine/cfg_fusion.py`
+- [x] Task 4: Scheduler + VAE (AC: #4, #5)
+  - [x] Deterministic DDIM/Euler aligned with FR-13
+  - [x] VAE decode latent → CHW float16
+- [x] Task 5: Tier2 GPU tests (AC: #6)
+  - [x] `tests/tier2/test_sd15_native_forward.py`
+- [x] Task 6: Validate (AC: #1–#7)
+  - [x] `uv run ruff check .`
+  - [x] `uv run pytest tests/tier1/ tests/tier2/ -q -m "not slow"`
 
 ## Dev Notes
 
@@ -52,8 +52,33 @@ So that the engine can denoise and decode without diffusers (M1 / UJ-1 foundatio
 
 ### Agent Model Used
 
+Composer
+
 ### Completion Notes List
+
+- Implemented native SD 1.5 stack under `src/divineimage/models/sd15/` (checkpoint, CLIP, UNet, DDIM, VAE, orchestrator).
+- Weights load via mmap `SafetensorsReader`; CPU staging avoids mmap BufferError on close.
+- `SD15Native.generate()` returns image + latent + text_encoder_evicted; 20-step self-ref byte-identical on RTX 3060.
+- Tier2 GPU tests green (`test_sd15_native_forward.py`).
+- **Scope note:** full UNet in VRAM (no Engine runner); AD-10 derived reorder not wired to native load path.
 
 ### File List
 
+- src/divineimage/models/sd15/__init__.py
+- src/divineimage/models/sd15/adapter.py
+- src/divineimage/models/sd15/attention.py
+- src/divineimage/models/sd15/checkpoint.py
+- src/divineimage/models/sd15/clip.py
+- src/divineimage/models/sd15/native.py
+- src/divineimage/models/sd15/resnet.py
+- src/divineimage/models/sd15/scheduler.py
+- src/divineimage/models/sd15/unet.py
+- src/divineimage/models/sd15/unet_blocks.py
+- src/divineimage/models/sd15/vae.py
+- src/divineimage/models/sd15/weights.py
+- tests/tier2/test_sd15_native_forward.py
+- Deleted: src/divineimage/models/sd15.py (merged into package)
+
 ## Change Log
+
+- 2026-05-23: Story 1B-1 — native CLIP/UNet/DDIM/VAE forward from safetensors

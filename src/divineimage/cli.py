@@ -33,7 +33,11 @@ from divineimage.harness.reference_io import (
 )
 from divineimage.models import get_adapter
 from divineimage.models.sd15_runtime import use_stub_pipeline
-from divineimage.pipelines.text_to_image import TextToImageConfig, TextToImagePipeline
+from divineimage.pipelines.text_to_image import (
+    TextToImageConfig,
+    TextToImagePipeline,
+    _default_use_stub,
+)
 
 MODEL_CHOICES = ("sd15", "sdxl", "flux")
 DEFAULT_OUTPUT_SHAPE = (1, 3, 512, 512)
@@ -63,6 +67,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("verify", "prod"),
         default=None,
         help="Run mode override (AD-13): verify or prod",
+    )
+    flag_parser.add_argument(
+        "--checkpoint",
+        type=Path,
+        default=None,
+        help="Local SD 1.5 checkpoint directory or safetensors file",
     )
 
     subparsers.add_parser(
@@ -141,12 +151,18 @@ def build_capture_manifest(
     )
 
 
+def apply_checkpoint(args: argparse.Namespace) -> None:
+    if args.checkpoint is not None:
+        os.environ["DIVINEIMAGE_SD15_CHECKPOINT"] = str(args.checkpoint.expanduser().resolve())
+
+
 def run_pipeline(args: argparse.Namespace) -> torch.Tensor:
+    apply_checkpoint(args)
     adapter = get_adapter(args.model)
     if adapter is None:
         raise RuntimeError(f"cli: unknown model adapter {args.model!r}")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    stub = use_stub_pipeline()
+    stub = _default_use_stub(None)
     steps = 4 if stub else 20
     config = TextToImageConfig(image_h=512, image_w=512, num_steps=steps)
     pipeline = TextToImagePipeline(adapter, config=config, device=device, use_stub=stub)

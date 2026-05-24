@@ -39,12 +39,15 @@
 
 ## Deferred from: Epic 1 closure / scope gap (2026-05-23)
 
-See `epic-1-scope-retrospective.md`. Native SD 1.5 forward deferred to **Epic 1B** (stories 1B-1, 1B-2). Epic 1 stories 1.7–1.12 used stub UNet/VAE forwards; UJ-1 not met.
+**Resolved in Epic 1B (2026-05-23):** see `epic-1-scope-retrospective.md` § Epic 1B completion. Native CLIP/UNet/VAE/DDIM, pipeline `_run_real` → `SD15Native`, diffusers moved to optional `[smoke]`.
 
-- `_stub_forward` in pipeline — replace in 1B-2 [src/divineimage/pipelines/text_to_image.py]
-- `sd15_runtime.py` diffusers bridge — smoke test only; remove from runtime in 1B-2 [src/divineimage/models/sd15_runtime.py]
-- Story 1.12 tier3 cross-ref — skipped without local bundle; native self-ref gate in 1B-2 [tests/tier3/test_bitexact_sd15_cross_ref.py]
-- Real CLIP / UNet / VAE / scheduler — Epic 1B-1 (not storied in Epic 1)
+## Deferred from: Epic 1B implementation (2026-05-23)
+
+- **Engine runner / block streaming for SD 1.5** — native path loads full UNet to VRAM; Schedule-driven execution is Epic 2 scope [src/divineimage/models/sd15/native.py]
+- **AC 1B-2 #6 peak VRAM ≤ V_max via profiler verify mode** — native generate does not yet wire `Engine`, block pools, or `TimingsProfiler`; wall-clock latency test only [tests/tier3/test_bitexact_sd15_cross_ref.py]
+- **AD-10 derived checkpoint in native load** — native uses diffusers-layout safetensors; `.derived.safetensors` reorder path unused [src/divineimage/models/sd15/checkpoint.py]
+- **CLI native integration test** — `test_cli_generate_verify.py` remains stub-only; native verify exercised manually and in `test_self_reference_sd15.py` [tests/tier2/test_cli_generate_verify.py]
+- **Cross-ref vs external 24 GB bundle** — optional; skipped when `references/sd15_vast_24gb` absent [tests/tier3/test_bitexact_sd15_cross_ref.py]
 
 ## Deferred from: code review of 0-6-capture-sd15-reference-and-solo-ci-hook.md (2026-05-23)
 
