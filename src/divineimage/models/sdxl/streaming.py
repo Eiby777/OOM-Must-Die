@@ -24,12 +24,24 @@ from divineimage.profiler.bandwidth import (
     BandwidthReport,
     detect_pcie_ceiling_mbps,
 )
+from divineimage.profiler.overlap import emit_overlap_record
+from divineimage.profiler.timings import StepTimings, TimingsProfiler
 
 _DTYPE_BYTES: dict[str, int] = {
     "F32": 4,
     "F16": 2,
     "BF16": 2,
 }
+
+
+@dataclass(frozen=True)
+class StepProfile:
+    """Per-denoising-step profiler record for A3 roofline validation."""
+
+    step: int
+    transfer_ms: float
+    compute_ms: float
+    overlap_pct: float
 
 
 @dataclass(frozen=True)
@@ -40,6 +52,7 @@ class StreamingRunResult:
     peak_vram_bytes: int
     min_h2d_mbps: float
     bandwidth_reports: tuple[BandwidthReport, ...]
+    step_profiles: tuple[StepProfile, ...] = ()
 
 
 class SDXLStreamingRunner:
@@ -80,6 +93,7 @@ class SDXLStreamingRunner:
             v_max_bytes=self._v_max_bytes,
         )
         self._bandwidth = BandwidthProfiler()
+        self._timings = TimingsProfiler()
         self._pinned_staging = _load_pinned_staging(self._schedule, derived_checkpoint)
         self._reference_weights = (
             _preload_gpu_weights(self._pinned_staging, device, self._streams)
@@ -96,12 +110,16 @@ class SDXLStreamingRunner:
         latent = _init_latent(seed, self._latent_shape, self._device)
         peak_vram = 0
         reports: list[BandwidthReport] = []
+        step_profiles: list[StepProfile] = []
 
-        for _step in range(self._num_steps):
+        for step in range(self._num_steps):
+            step_transfer_ms = 0.0
+            step_compute_ms = 0.0
             for block_id in self._schedule.execution_order:
                 plan = self._plans_by_id[block_id]
                 byte_size = self._block_byte_sizes[block_id]
                 weight, transfer_ms = self._resolve_weight(block_id, plan, byte_size)
+                step_transfer_ms += transfer_ms
                 if transfer_ms > 0.0 and byte_size >= 4 * 1024 * 1024:
                     report = self._bandwidth.report(
                         leg="vram_pinned",
@@ -110,9 +128,40 @@ class SDXLStreamingRunner:
                     )
                     reports.append(report)
                 peak_vram = max(peak_vram, self._memory.memory_policy.allocated_bytes)
-                latent = _apply_block(latent, block_id, weight)
+                latent, compute_ms = _timed_apply_block(
+                    latent,
+                    block_id,
+                    weight,
+                    self._streams,
+                )
+                step_compute_ms += compute_ms
                 if self._streaming and plan.residency_class is ResidencyClass.STREAMED:
                     self._memory.block_pool.release_vram(block_id)
+
+            overlap_pct = emit_overlap_record(
+                step=step,
+                block_id="sdxl.step",
+                transfer_ms=step_transfer_ms,
+                compute_ms=step_compute_ms,
+            )
+            self._timings.record(
+                StepTimings(
+                    step=step,
+                    block_id="sdxl.step",
+                    transfer_ms=step_transfer_ms,
+                    compute_ms=step_compute_ms,
+                    overlap_pct=overlap_pct,
+                    vram_hwm_mb=peak_vram / (1024 * 1024),
+                ),
+            )
+            step_profiles.append(
+                StepProfile(
+                    step=step,
+                    transfer_ms=step_transfer_ms,
+                    compute_ms=step_compute_ms,
+                    overlap_pct=overlap_pct,
+                ),
+            )
 
         min_h2d = min((report.measured_mbps for report in reports), default=0.0)
         return StreamingRunResult(
@@ -120,6 +169,7 @@ class SDXLStreamingRunner:
             peak_vram_bytes=peak_vram,
             min_h2d_mbps=min_h2d,
             bandwidth_reports=tuple(reports),
+            step_profiles=tuple(step_profiles),
         )
 
     def _resolve_weight(
@@ -212,6 +262,23 @@ def _init_latent(seed: int, shape: tuple[int, int, int], device: torch.device) -
     generator = torch.Generator(device=device)
     generator.manual_seed(seed)
     return torch.randn(shape, generator=generator, dtype=torch.float16, device=device)
+
+
+def _timed_apply_block(
+    latent: torch.Tensor,
+    block_id: str,
+    weight: torch.Tensor,
+    streams,
+) -> tuple[torch.Tensor, float]:
+    stream = streams.stream_for(StreamRole.COMPUTE)
+    start = torch.cuda.Event(enable_timing=True)
+    end = torch.cuda.Event(enable_timing=True)
+    start.record(stream)
+    with torch.cuda.stream(stream):
+        updated = _apply_block(latent, block_id, weight)
+    end.record(stream)
+    end.synchronize()
+    return updated, start.elapsed_time(end)
 
 
 def _apply_block(latent: torch.Tensor, block_id: str, weight: torch.Tensor) -> torch.Tensor:

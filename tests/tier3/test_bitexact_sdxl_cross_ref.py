@@ -1,9 +1,10 @@
-"""Story 2.4 tier3 gate: SDXL cross-reference and AD-14 closure checks."""
+"""Story 2.4 / 2.5 tier3 gate: SDXL cross-reference, AD-14, and latency."""
 
 from __future__ import annotations
 
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -103,6 +104,33 @@ def test_ad14_core_dirs_unchanged_since_sd15_baseline() -> None:
     )
     assert result.returncode == 0
     assert result.stdout.strip() == ""
+
+
+def test_sdxl_prod_latency_within_five_x_reference(tmp_path: Path) -> None:
+    if not _checkpoint_ready():
+        pytest.skip("DIVINEIMAGE_SDXL_CHECKPOINT not set for latency gate")
+    bundle = tmp_path / "sdxl-latency-smoke"
+    start = time.perf_counter()
+    code = _run_cli(
+        [
+            "generate",
+            "--model",
+            "sdxl",
+            "--prompt",
+            "latency-smoke",
+            "--seed",
+            "1",
+            "--reference",
+            str(bundle),
+            "--mode",
+            "prod",
+            *_checkpoint_args(),
+        ],
+    )
+    elapsed = time.perf_counter() - start
+    assert code == 0
+    reference_s = float(os.environ.get("DIVINEIMAGE_SDXL_REF_WALL_S", "120"))
+    assert elapsed <= reference_s * 5.0
 
 
 @pytest.mark.gpu
