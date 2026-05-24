@@ -124,8 +124,14 @@ Validate the core bet (A2) and bootstrap the project before any engine inference
 ### Epic 1: Bit-Exact Text-to-Image — Tier 1 (SD 1.5)
 First user-visible win: generate a Bit-Exact SD 1.5 image on the 3060 with verification UX (UJ-1).
 **FRs covered:** FR-1..6, FR-8, FR-10, FR-13, FR-15..18
-**Done signal:** tier3 SD15 Bit-Exact + `divineimage verify` + latency ≤ 2× reference (prod mode)
-**Internal groups:** 1a engine core · 1b SD15 pipeline · 1c tier3 gate + verification UX
+**Done signal:** tier1/tier2 engine spine green; pipeline + CLI contracts on stub forwards. **UJ-1 (native SD 1.5 image) deferred to Epic 1B** — see `epic-1-scope-retrospective.md`.
+**Internal groups:** 1a engine core · 1b SD15 pipeline (stub) · 1c tier3 gate scaffold
+
+### Epic 1B: SD 1.5 Native Inference — UJ-1 Completion
+Complete real SD 1.5 forward on RTX 3060 6 GB using the DivineImage stack (no diffusers).
+**FRs covered:** FR-10, FR-13, FR-15 (self-ref), FR-8 (real batched CFG)
+**Done signal:** `divineimage generate` native image on 3060; self-ref byte-identical; diffusers bridge removed from runtime path; Epic 2 unblocked
+**Depends on:** Epic 1 done · **Blocks:** Epic 2
 
 ### Epic 2: Bit-Exact Text-to-Image — Tier 2 (SDXL)
 Run SDXL with pinned offload on 6 GB; Bit-Exact + AD-14 zero core diff (UJ-2).
@@ -424,6 +430,46 @@ So that Epic 1 closes and Tier-1 matrix row passes (UJ-1, PRD §6.1).
 **And** peak VRAM ≤ V_max every Step (profiler assert in verify mode)
 **And** second SD 1.5 checkpoint swap test passes (JTBD #3 — plug different checkpoint, same adapter file pattern)
 **And** AD-14 dry-run: adding a second model file requires zero edits to `engine/`, `loader/`, `pipelines/`, `harness/`, `profiler/`
+
+---
+
+## Epic 1B: SD 1.5 Native Inference — UJ-1 Completion
+
+Real CLIP + UNet + VAE + scheduler from safetensors on local 3060. Closes the gap left when Epic 1 stories 1.7–1.12 shipped stub/diffusers paths.
+
+### Story 1B-1: SD 1.5 Native Model Forward
+
+As Eiby,
+I want CLIP + UNet + VAE + scheduler forward from local safetensors,
+So that the engine can denoise and decode without diffusers.
+
+**Acceptance Criteria:**
+
+**Given** a local SD 1.5 checkpoint path
+**When** native model modules load and run on CUDA
+**Then** CLIP produces cond/uncond embeddings and is evicted after encode
+**And** UNet forward uses math SDP with CFG batch=2
+**And** deterministic scheduler completes N denoising steps
+**And** VAE decodes latent to image tensor at 512²
+**And** `tests/tier2/test_sd15_native_forward.py` passes (`@pytest.mark.gpu`, `@pytest.mark.slow`)
+**And** no `diffusers` imports under `src/divineimage/`
+
+### Story 1B-2: Pipeline Integration and Tier-1 Gate
+
+As Eiby,
+I want generate/verify on the native stack,
+So that UJ-1 is achieved before SDXL (Epic 2).
+
+**Acceptance Criteria:**
+
+**Given** Story 1B-1 complete
+**When** I run `divineimage generate --model sd15 --prompt "..." --seed 42 --mode=prod`
+**Then** output is produced via native pipeline (not stub, not diffusers bridge)
+**And** self-reference byte-identical on same 3060
+**And** `verify` roundtrip passes on locally captured bundle
+**And** diffusers removed from runtime dependencies
+**And** latency ≤ 2× reference; peak VRAM ≤ V_max in verify mode
+**And** Epic 1B marked done — Epic 2 unblocked
 
 ---
 

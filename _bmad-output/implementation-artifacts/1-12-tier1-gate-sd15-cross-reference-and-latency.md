@@ -2,6 +2,8 @@
 
 Status: done
 
+> **Scope note (2026-05-23):** Story closed with tier3 scaffold + stub pipeline. Native SD 1.5 inference and UJ-1 moved to **Epic 1B** — see `epic-1-scope-retrospective.md`.
+
 ## Story
 
 As Eiby,
