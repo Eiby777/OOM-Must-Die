@@ -23,11 +23,6 @@ def resolve_sd15_model_path() -> str:
     return os.environ.get("DIVINEIMAGE_SD15_MODEL", DEFAULT_SD15_MODEL)
 
 
-def use_stub_pipeline() -> bool:
-    """Stub path for CI tier2 self-ref tests without checkpoint download."""
-    return os.environ.get("DIVINEIMAGE_USE_STUB", "") == "1"
-
-
 def _require_diffusers():
     try:
         import diffusers  # noqa: F401

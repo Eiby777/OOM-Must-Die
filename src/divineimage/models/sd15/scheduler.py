@@ -45,6 +45,13 @@ class DDIMScheduler:
         raise ValueError(f"sd15/scheduler: unsupported beta_schedule {schedule!r}")
 
     def set_timesteps(self, num_inference_steps: int, device: torch.device) -> None:
+        if num_inference_steps < 1:
+            raise ValueError("sd15/scheduler: num_inference_steps must be >= 1")
+        if num_inference_steps > self.num_train_timesteps:
+            raise ValueError(
+                f"sd15/scheduler: num_inference_steps {num_inference_steps} "
+                f"exceeds train steps {self.num_train_timesteps}",
+            )
         self.num_inference_steps = num_inference_steps
         step_ratio = self.num_train_timesteps // num_inference_steps
         timesteps = (torch.arange(num_inference_steps, device=device) * step_ratio).long()

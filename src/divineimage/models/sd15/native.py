@@ -15,6 +15,7 @@ from divineimage.engine.cfg_fusion import (
     split_batched_noise_preds,
 )
 from divineimage.loader.safetensors_reader import SafetensorsReader
+from divineimage.models.protocol import AttentionConfig, ModelAdapter
 from divineimage.models.sd15.checkpoint import (
     open_component_reader,
     resolve_checkpoint_paths,
@@ -33,6 +34,20 @@ class SD15NativeConfig:
     guidance_scale: float = 7.5
     height: int = 512
     width: int = 512
+
+    def __post_init__(self) -> None:
+        if self.num_steps < 1:
+            raise ValueError("sd15/native: num_steps must be >= 1")
+        for name, size in (("height", self.height), ("width", self.width)):
+            if size % 8 != 0:
+                raise ValueError(f"sd15/native: {name} must be divisible by 8")
+
+
+def _validate_attention_config(config: AttentionConfig) -> None:
+    if config.backend != "math":
+        raise ValueError(f"sd15/native: unsupported attention backend {config.backend!r}")
+    if not config.deterministic:
+        raise ValueError("sd15/native: attention must be deterministic for FR-13")
 
 
 def _load_module_state(
@@ -77,28 +92,27 @@ class SD15Native:
     def __init__(
         self,
         device: torch.device,
+        adapter: ModelAdapter,
         *,
         checkpoint: str | Path | None = None,
         config: SD15NativeConfig | None = None,
     ) -> None:
         if device.type != "cuda":
             raise RuntimeError("sd15/native: native SD 1.5 forward requires CUDA")
+        _validate_attention_config(adapter.attention_config())
         apply_global_flags()
         self.device = device
+        self.adapter = adapter
         self.config = config or SD15NativeConfig()
-        paths = resolve_checkpoint_paths(resolve_sd15_checkpoint(checkpoint))
+        resolved = resolve_sd15_checkpoint(checkpoint)
+        self.checkpoint_path = resolved
+        paths = resolve_checkpoint_paths(resolved)
         self._paths = paths
-        self._tokenizer = self._load_tokenizer(paths)
+        self._tokenizer = CLIPTokenizer.from_pretrained(str(paths.tokenizer_dir))
         self._text_encoder = self._load_text_encoder(paths)
         self._unet = self._load_unet(paths)
         self._vae = self._load_vae(paths)
         self._scheduler = DDIMScheduler()
-
-    @staticmethod
-    def _load_tokenizer(paths) -> CLIPTokenizer:
-        if paths.tokenizer_dir is not None:
-            return CLIPTokenizer.from_pretrained(str(paths.tokenizer_dir))
-        return CLIPTokenizer.from_pretrained("openai/clip-vit-large-patch14")
 
     def _load_text_encoder(self, paths) -> CLIPTextModel:
         model = CLIPTextModel()

@@ -14,7 +14,6 @@ import torch
 from dotenv import load_dotenv
 
 from divineimage.config import load_config
-from divineimage.config.run_mode import RunMode
 from divineimage.config.schema import resolve_run_mode
 from divineimage.exceptions import BitExactFailure, ManifestMismatch
 from divineimage.harness.bit_exact_assert import BitExactAsserter
@@ -32,12 +31,8 @@ from divineimage.harness.reference_io import (
     validate_reference_bundle,
 )
 from divineimage.models import get_adapter
-from divineimage.models.sd15_runtime import use_stub_pipeline
-from divineimage.pipelines.text_to_image import (
-    TextToImageConfig,
-    TextToImagePipeline,
-    _default_use_stub,
-)
+from divineimage.pipelines.stub_policy import resolve_use_stub
+from divineimage.pipelines.text_to_image import TextToImageConfig, TextToImagePipeline
 
 MODEL_CHOICES = ("sd15", "sdxl", "flux")
 DEFAULT_OUTPUT_SHAPE = (1, 3, 512, 512)
@@ -72,7 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--checkpoint",
         type=Path,
         default=None,
-        help="Local SD 1.5 checkpoint directory or safetensors file",
+        help="Local SD 1.5 diffusers checkpoint directory",
     )
 
     subparsers.add_parser(
@@ -156,24 +151,37 @@ def apply_checkpoint(args: argparse.Namespace) -> None:
         os.environ["DIVINEIMAGE_SD15_CHECKPOINT"] = str(args.checkpoint.expanduser().resolve())
 
 
-def run_pipeline(args: argparse.Namespace) -> torch.Tensor:
+def _require_native(args: argparse.Namespace) -> bool:
+    return args.mode == "prod"
+
+
+def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
     apply_checkpoint(args)
     adapter = get_adapter(args.model)
     if adapter is None:
         raise RuntimeError(f"cli: unknown model adapter {args.model!r}")
+    require_native = _require_native(args)
+    stub = resolve_use_stub(None, require_native=require_native)
+    if args.model == "sd15" and not stub and not torch.cuda.is_available():
+        raise RuntimeError("cli: sd15 native inference requires CUDA")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    stub = _default_use_stub(None)
     steps = 4 if stub else 20
     config = TextToImageConfig(image_h=512, image_w=512, num_steps=steps)
-    pipeline = TextToImagePipeline(adapter, config=config, device=device, use_stub=stub)
+    pipeline = TextToImagePipeline(
+        adapter,
+        config=config,
+        device=device,
+        use_stub=stub,
+        require_native=require_native,
+    )
     result = pipeline.run(prompt=args.prompt, seed=args.seed)
-    return result.image.unsqueeze(0)
+    return result.image.unsqueeze(0), stub
 
 
 def run_capture_reference(args: argparse.Namespace) -> int:
     apply_run_mode(args)
     load_config()
-    image = run_pipeline(args)
+    image, _stub = run_pipeline(args)
     tensor_bytes = tensor_to_f16_bytes(image)
     manifest = build_capture_manifest(
         model_id=args.model,
@@ -192,11 +200,9 @@ def run_capture_reference(args: argparse.Namespace) -> int:
 def run_generate(args: argparse.Namespace) -> int:
     apply_run_mode(args)
     load_config()
-    if resolve_run_mode(cli_mode=args.mode) is not RunMode.PROD and args.mode is None:
-        pass
-    image = run_pipeline(args)
+    image, stub = run_pipeline(args)
     tensor_path = save_final_image_bytes(args.reference, tensor_to_f16_bytes(image))
-    if not use_stub_pipeline():
+    if not stub:
         from PIL import Image
 
         png_path = args.reference / "output.png"
@@ -229,7 +235,8 @@ def run_verify(args: argparse.Namespace) -> int:
         return 1
 
     reference_bytes = load_final_image_bytes(bundle_dir)
-    actual = run_pipeline(args).cpu()
+    actual, _stub = run_pipeline(args)
+    actual = actual.cpu()
     reference = bytes_to_tensor(reference_bytes, tuple(manifest.output_shape))
     report = build_verify_context(paging_state={"reference": str(bundle_dir)}).to_failure_report()
     asserter = BitExactAsserter()

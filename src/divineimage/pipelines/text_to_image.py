@@ -15,22 +15,19 @@ from divineimage.engine.runner import Engine
 from divineimage.models.protocol import ModelAdapter
 from divineimage.models.sd15.checkpoint import resolve_sd15_checkpoint
 from divineimage.models.sd15.native import SD15Native, SD15NativeConfig
-from divineimage.models.sd15_runtime import use_stub_pipeline
+from divineimage.pipelines.stub_policy import resolve_use_stub
 from divineimage.profiler.overlap import emit_overlap_record
 from divineimage.profiler.timings import StepTimings, TimingsProfiler
 from divineimage.vae.decoder import decode_tiled
 
 
-def _default_use_stub(explicit: bool | None) -> bool:
-    if explicit is not None:
-        return explicit
-    if use_stub_pipeline():
-        return True
-    try:
-        resolve_sd15_checkpoint()
-    except RuntimeError:
-        return True
-    return False
+def resolve_pipeline_stub(
+    explicit: bool | None,
+    *,
+    require_native: bool = False,
+) -> bool:
+    """Public alias for CLI and tests."""
+    return resolve_use_stub(explicit, require_native=require_native)
 
 
 @dataclass(frozen=True)
@@ -92,15 +89,17 @@ class TextToImagePipeline:
         config: TextToImageConfig | None = None,
         device: torch.device | None = None,
         use_stub: bool | None = None,
+        require_native: bool = False,
     ) -> None:
         self.adapter = adapter
         self.engine = engine or Engine()
         self.config = config or TextToImageConfig()
         self.device = device or self.engine._device  # noqa: SLF001
-        self._use_stub = _default_use_stub(use_stub)
+        self._use_stub = resolve_use_stub(use_stub, require_native=require_native)
         self._timings = TimingsProfiler()
         self._text_encoder = TextEncoderState(self.device)
         self._native: SD15Native | None = None
+        self._native_checkpoint: str | None = None
 
     def _init_noise(self, seed: int) -> torch.Tensor:
         generator = torch.Generator(device=self.device)
@@ -154,9 +153,12 @@ class TextToImagePipeline:
         return self._run_stub(prompt=prompt, seed=seed)
 
     def _run_real(self, *, prompt: str, seed: int) -> TextToImageResult:
-        if self._native is None:
+        checkpoint = str(resolve_sd15_checkpoint())
+        if self._native is None or self._native_checkpoint != checkpoint:
             self._native = SD15Native(
                 self.device,
+                self.adapter,
+                checkpoint=checkpoint,
                 config=SD15NativeConfig(
                     num_steps=self.config.num_steps,
                     guidance_scale=self.config.guidance_scale,
@@ -164,6 +166,7 @@ class TextToImagePipeline:
                     width=self.config.image_w,
                 ),
             )
+            self._native_checkpoint = checkpoint
         image, latent, evicted = self._native.generate(
             prompt=prompt,
             seed=seed,

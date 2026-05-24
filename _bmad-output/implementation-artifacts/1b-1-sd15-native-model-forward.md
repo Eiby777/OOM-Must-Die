@@ -1,6 +1,6 @@
 # Story 1B-1: SD 1.5 Native Model Forward
 
-Status: review
+Status: done
 
 ## Story
 
@@ -79,6 +79,22 @@ Composer
 - tests/tier2/test_sd15_native_forward.py
 - Deleted: src/divineimage/models/sd15.py (merged into package)
 
+- **Debt closure (2026-05-24):** diffusers-dir-only checkpoint, adapter AttentionConfig validation, VAE math SDP, scheduler/geometry guards, local tokenizer only, path existence checks, preferred safetensors filenames.
+
+### Review Findings
+
+- [x] [Review][Patch] Monolithic `.safetensors` accepted but load fails — removed monolithic path [checkpoint.py]
+- [x] [Review][Patch] Native UNet hardcodes MATH SDP; ignores adapter — validates `adapter.attention_config()` [native.py]
+- [x] [Review][Patch] VAE mid-block manual softmax — uses `spatial_math_sdpa` [vae.py]
+- [x] [Review][Patch] `_first_safetensors` silent pick — prefers `diffusion_pytorch_model.safetensors` / `model.safetensors` [checkpoint.py]
+- [x] [Review][Patch] DDIM scheduler step bounds — validation added [scheduler.py]
+- [x] [Review][Patch] No validation for num_steps / geometry — `SD15NativeConfig.__post_init__` [native.py]
+- [x] [Review][Patch] Tokenizer HF hub fallback — local `tokenizer/` required [native.py]
+- [x] [Review][Patch] `resolve_sd15_checkpoint` no existence check — validates path [checkpoint.py]
+- [x] [Review][Defer] Every weight tensor fully materialized via `view.tobytes()` despite mmap reader — CPU staging trade-off vs AC #1 literal [src/divineimage/models/sd15/weights.py:36-44] — deferred, documented in dev notes
+- [x] [Review][Defer] AD-10 derived `.derived.safetensors` reorder path unused on native load [src/divineimage/models/sd15/checkpoint.py] — deferred, Epic 2 loader spine
+
 ## Change Log
 
 - 2026-05-23: Story 1B-1 — native CLIP/UNet/DDIM/VAE forward from safetensors
+- 2026-05-24: Epic 1B debt closure — checkpoint validation, adapter wiring, portable tests

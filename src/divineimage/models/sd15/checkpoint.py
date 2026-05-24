@@ -8,6 +8,11 @@ from pathlib import Path
 
 from divineimage.loader.safetensors_reader import SafetensorsReader, open_safetensors
 
+_PREFERRED_WEIGHTS = (
+    "diffusion_pytorch_model.safetensors",
+    "model.safetensors",
+)
+
 
 @dataclass(frozen=True)
 class SD15CheckpointPaths:
@@ -17,61 +22,65 @@ class SD15CheckpointPaths:
     text_encoder: Path
     unet: Path
     vae: Path
-    tokenizer_dir: Path | None = None
+    tokenizer_dir: Path
 
 
 def resolve_sd15_checkpoint(explicit: str | Path | None = None) -> Path:
     """Resolve checkpoint from CLI arg, env, or raise."""
     if explicit is not None:
-        return Path(explicit).expanduser().resolve()
-    env = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
-    if env:
-        return Path(env).expanduser().resolve()
-    raise RuntimeError(
-        "sd15/checkpoint: set DIVINEIMAGE_SD15_CHECKPOINT or pass --checkpoint",
+        path = Path(explicit).expanduser().resolve()
+    else:
+        env = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
+        if not env:
+            raise RuntimeError(
+                "sd15/checkpoint: set DIVINEIMAGE_SD15_CHECKPOINT or pass --checkpoint",
+            )
+        path = Path(env).expanduser().resolve()
+    if not path.exists():
+        raise RuntimeError(f"sd15/checkpoint: path not found: {path}")
+    return path
+
+
+def _component_weights(directory: Path) -> Path:
+    for name in _PREFERRED_WEIGHTS:
+        candidate = directory / name
+        if candidate.is_file():
+            return candidate
+    matches = sorted(directory.glob("*.safetensors"))
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        raise FileNotFoundError(f"sd15/checkpoint: no safetensors in {directory}")
+    names = ", ".join(_PREFERRED_WEIGHTS)
+    raise FileNotFoundError(
+        f"sd15/checkpoint: ambiguous safetensors in {directory}; expected one of {names}",
     )
 
 
-def _first_safetensors(directory: Path) -> Path:
-    matches = sorted(directory.glob("*.safetensors"))
-    if not matches:
-        raise FileNotFoundError(f"sd15/checkpoint: no safetensors in {directory}")
-    return matches[0]
-
-
 def resolve_checkpoint_paths(checkpoint: Path) -> SD15CheckpointPaths:
-    """Support diffusers directory layout and single-file checkpoints."""
-    if checkpoint.is_file() and checkpoint.suffix == ".safetensors":
-        return SD15CheckpointPaths(
-            root=checkpoint.parent,
-            text_encoder=checkpoint,
-            unet=checkpoint,
-            vae=checkpoint,
-            tokenizer_dir=None,
-        )
+    """Support HuggingFace diffusers directory layout only."""
     if not checkpoint.is_dir():
-        raise FileNotFoundError(f"sd15/checkpoint: path not found: {checkpoint}")
+        raise FileNotFoundError(
+            f"sd15/checkpoint: expected diffusers checkpoint directory at {checkpoint}",
+        )
     text_dir = checkpoint / "text_encoder"
     unet_dir = checkpoint / "unet"
     vae_dir = checkpoint / "vae"
-    if text_dir.is_dir() and unet_dir.is_dir() and vae_dir.is_dir():
-        tok = checkpoint / "tokenizer"
-        return SD15CheckpointPaths(
-            root=checkpoint,
-            text_encoder=_first_safetensors(text_dir),
-            unet=_first_safetensors(unet_dir),
-            vae=_first_safetensors(vae_dir),
-            tokenizer_dir=tok if tok.is_dir() else None,
+    tok_dir = checkpoint / "tokenizer"
+    if not (text_dir.is_dir() and unet_dir.is_dir() and vae_dir.is_dir()):
+        raise FileNotFoundError(
+            f"sd15/checkpoint: missing text_encoder/unet/vae under {checkpoint}",
         )
-    if checkpoint.suffix == ".safetensors":
-        return SD15CheckpointPaths(
-            root=checkpoint.parent,
-            text_encoder=checkpoint,
-            unet=checkpoint,
-            vae=checkpoint,
+    if not tok_dir.is_dir():
+        raise FileNotFoundError(
+            f"sd15/checkpoint: missing tokenizer/ under {checkpoint} (required for offline encode)",
         )
-    raise FileNotFoundError(
-        f"sd15/checkpoint: expected diffusers dir or .safetensors file at {checkpoint}",
+    return SD15CheckpointPaths(
+        root=checkpoint,
+        text_encoder=_component_weights(text_dir),
+        unet=_component_weights(unet_dir),
+        vae=_component_weights(vae_dir),
+        tokenizer_dir=tok_dir,
     )
 
 

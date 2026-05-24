@@ -1,6 +1,6 @@
 # Story 1B-2: Pipeline Integration and Tier-1 Gate (UJ-1)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -55,22 +55,47 @@ Composer
 - CLI adds `--checkpoint`; sets `DIVINEIMAGE_SD15_CHECKPOINT`. Native generate writes `output.png` + `final_image.f16`.
 - `sd15_runtime.py` quarantined with lazy diffusers import; moved to `[project.optional-dependencies].smoke`.
 - Native pipeline self-ref tests added to `test_self_reference_sd15.py`; tier3 latency gate uses native checkpoint.
-- **AC #6 partial:** wall-clock latency test passes; peak VRAM ≤ V_max via profiler verify mode not wired on native path (deferred — see `deferred-work.md`).
-- **Awaiting code review** before status → `done`.
+- **AC #6 partial:** wall-clock latency test passes; peak VRAM ≤ V_max via profiler verify mode not wired on native path (deferred — see `deferred-work.md`; Epic 2).
+- **Debt closure (2026-05-24):** prod stub policy, CLI CUDA gate, checkpoint cache invalidation, native CLI tests, portable checkpoint env helper, `accelerate` removed, `stub_policy.py` decoupled from `sd15_runtime`.
 
 ### File List
 
 - src/divineimage/pipelines/text_to_image.py
+- src/divineimage/pipelines/stub_policy.py
 - src/divineimage/cli.py
 - src/divineimage/models/sd15_runtime.py
 - src/divineimage/models/sd15/native.py
+- src/divineimage/models/sd15/checkpoint.py
+- src/divineimage/models/sd15/vae.py
+- src/divineimage/models/sd15/attention.py
+- src/divineimage/models/sd15/scheduler.py
 - pyproject.toml
 - uv.lock
+- tests/utils/sd15_checkpoint.py
 - tests/tier2/test_self_reference_sd15.py
+- tests/tier2/test_cli_generate_verify.py
+- tests/tier2/test_sd15_native_forward.py
 - tests/tier3/test_bitexact_sd15_cross_ref.py
 - _bmad-output/implementation-artifacts/deferred-work.md
 - _bmad-output/implementation-artifacts/epic-1-scope-retrospective.md
+- _bmad-output/implementation-artifacts/sprint-status.yaml
+
+### Review Findings
+
+- [x] [Review][Decision] Silent stub fallback when no checkpoint configured — resolved: prod requires native [src/divineimage/pipelines/stub_policy.py]
+- [x] [Review][Patch] `epic-1b: done` in sprint-status while 1b-1 and 1b-2 remain `review` — resolved [sprint-status.yaml]
+- [x] [Review][Patch] Duplicate `_bundle_ready()` definition — removed [tests/tier3/test_bitexact_sd15_cross_ref.py]
+- [x] [Review][Patch] Hardcoded HF paths in GPU tests — `tests/utils/sd15_checkpoint.py`
+- [x] [Review][Patch] `accelerate` runtime dependency unused — removed [pyproject.toml]
+- [x] [Review][Patch] CLI selects CPU then native fails — early CUDA check [src/divineimage/cli.py]
+- [x] [Review][Patch] Production CLI imports from quarantined `sd15_runtime` — `stub_policy.py`
+- [x] [Review][Patch] Cached `SD15Native` not invalidated — `_native_checkpoint` tracking
+- [x] [Review][Patch] No automated test for native `output.png` — added GPU slow test [tests/tier2/test_cli_generate_verify.py]
+- [x] [Review][Defer] AC #6 partial — wall-clock latency only; V_max + profiler verify not wired on native path [tests/tier3/test_bitexact_sd15_cross_ref.py:86-109] — deferred, see deferred-work.md
+- [x] [Review][Defer] UNet bypasses Engine/runner/Schedule — full model in VRAM [src/divineimage/models/sd15/native.py] — deferred, Epic 2
+- [x] [Review][Defer] `test_cli_generate_verify.py` remains stub-only; native verify covered in pipeline self-ref test only [tests/tier2/test_cli_generate_verify.py] — deferred, see deferred-work.md
 
 ## Change Log
 
 - 2026-05-23: Story 1B-2 — pipeline wired to native stack; diffusers optional; UJ-1 gate green
+- 2026-05-24: Epic 1B debt closure — prod stub policy, portable tests, native CLI coverage

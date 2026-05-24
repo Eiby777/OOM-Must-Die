@@ -46,8 +46,26 @@
 - **Engine runner / block streaming for SD 1.5** — native path loads full UNet to VRAM; Schedule-driven execution is Epic 2 scope [src/divineimage/models/sd15/native.py]
 - **AC 1B-2 #6 peak VRAM ≤ V_max via profiler verify mode** — native generate does not yet wire `Engine`, block pools, or `TimingsProfiler`; wall-clock latency test only [tests/tier3/test_bitexact_sd15_cross_ref.py]
 - **AD-10 derived checkpoint in native load** — native uses diffusers-layout safetensors; `.derived.safetensors` reorder path unused [src/divineimage/models/sd15/checkpoint.py]
-- **CLI native integration test** — `test_cli_generate_verify.py` remains stub-only; native verify exercised manually and in `test_self_reference_sd15.py` [tests/tier2/test_cli_generate_verify.py]
 - **Cross-ref vs external 24 GB bundle** — optional; skipped when `references/sd15_vast_24gb` absent [tests/tier3/test_bitexact_sd15_cross_ref.py]
+
+## Resolved in Epic 1B debt closure (2026-05-24)
+
+- **Silent stub fallback in prod mode** — `--mode=prod` now requires native checkpoint; explicit stub rejected [src/divineimage/pipelines/stub_policy.py]
+- **Hardcoded HF snapshot paths in tests** — `tests/utils/sd15_checkpoint.py` via `DIVINEIMAGE_SD15_CHECKPOINT` only
+- **`accelerate` runtime dep** — removed from pyproject.toml
+- **CLI CUDA gate for native sd15** — fails early when CUDA unavailable [src/divineimage/cli.py]
+- **Production imports from quarantined sd15_runtime** — stub policy moved to `stub_policy.py`
+- **Native cache invalidation on checkpoint change** — pipeline tracks `_native_checkpoint` [src/divineimage/pipelines/text_to_image.py]
+- **CLI native integration tests** — PNG + native verify roundtrip when checkpoint env set [tests/tier2/test_cli_generate_verify.py]
+- **Monolithic checkpoint / HF hub tokenizer fallback** — diffusers dir only with local tokenizer [src/divineimage/models/sd15/checkpoint.py]
+- **AttentionConfig wiring + VAE math SDP** — native validates adapter config; VAE uses `spatial_math_sdpa` [src/divineimage/models/sd15/native.py] [src/divineimage/models/sd15/vae.py]
+
+## Deferred from: code review of 1b-1-sd15-native-model-forward.md and 1b-2-pipeline-integration-and-tier1-gate.md (2026-05-24)
+
+- **Weight mmap → full RAM materialization** — `load_tensor()` copies every tensor via `tobytes()`; acceptable CPU-staging trade-off for MVP but not literal AC #1 mmap-without-materialization [src/divineimage/models/sd15/weights.py:36-44]
+- **AD-10 derived checkpoint on native load** — already tracked above; reaffirmed in 1B-1 review [src/divineimage/models/sd15/checkpoint.py]
+- **AC 1B-2 #6 V_max / profiler verify on native path** — already tracked above; reaffirmed in 1B-2 review
+- **Engine/runner bypass for UNet** — already tracked above; reaffirmed in 1B-2 review
 
 ## Deferred from: code review of 0-6-capture-sd15-reference-and-solo-ci-hook.md (2026-05-23)
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 import pytest
 import torch
@@ -11,22 +10,9 @@ import torch
 from divineimage.harness.bit_exact_assert import BitExactAsserter
 from divineimage.models.sd15 import SD15Adapter
 from divineimage.pipelines.text_to_image import TextToImageConfig, TextToImagePipeline
+from utils.sd15_checkpoint import require_sd15_checkpoint, sd15_checkpoint_path
 
 pytestmark = pytest.mark.gpu
-
-_HF_SNAPSHOT = Path(
-    "/home/eiby/.cache/huggingface/hub/models--runwayml--stable-diffusion-v1-5/snapshots/"
-    "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
-)
-
-
-def _checkpoint_available() -> Path | None:
-    env = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
-    if env and Path(env).exists():
-        return Path(env)
-    if _HF_SNAPSHOT.is_dir():
-        return _HF_SNAPSHOT
-    return None
 
 
 @pytest.fixture
@@ -38,9 +24,7 @@ def stub_pipeline() -> TextToImagePipeline:
 
 @pytest.fixture(scope="module")
 def native_pipeline() -> TextToImagePipeline:
-    checkpoint = _checkpoint_available()
-    if checkpoint is None:
-        pytest.skip("DIVINEIMAGE_SD15_CHECKPOINT not set")
+    checkpoint = require_sd15_checkpoint()
     os.environ["DIVINEIMAGE_SD15_CHECKPOINT"] = str(checkpoint)
     adapter = SD15Adapter()
     device = torch.device("cuda")
@@ -78,3 +62,26 @@ def test_native_pipeline_self_reference(
 def test_native_pipeline_text_encoder_evicted(native_pipeline: TextToImagePipeline) -> None:
     result = native_pipeline.run(prompt="a red cube", seed=7)
     assert result.text_encoder_evicted is True
+
+
+def test_native_pipeline_invalidates_on_checkpoint_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checkpoint = sd15_checkpoint_path()
+    if checkpoint is None:
+        pytest.skip("DIVINEIMAGE_SD15_CHECKPOINT not set")
+    monkeypatch.setenv("DIVINEIMAGE_SD15_CHECKPOINT", str(checkpoint))
+    adapter = SD15Adapter()
+    device = torch.device("cuda")
+    pipeline = TextToImagePipeline(
+        adapter,
+        config=TextToImageConfig(num_steps=1),
+        device=device,
+        use_stub=False,
+    )
+    pipeline.run(prompt="cache probe", seed=1)
+    assert pipeline._native_checkpoint == str(checkpoint.resolve())
+    other = str(checkpoint / "..")
+    monkeypatch.setenv("DIVINEIMAGE_SD15_CHECKPOINT", other)
+    with pytest.raises(RuntimeError):
+        pipeline.run(prompt="cache probe", seed=1)

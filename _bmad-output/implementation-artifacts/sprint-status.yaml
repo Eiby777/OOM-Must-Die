@@ -27,5 +27,5 @@ development_status:
   1-11-bit-exact-assert-and-verification-cli: done
   1-12-tier1-gate-sd15-cross-reference-and-latency: done
   epic-1b: done
-  1b-1-sd15-native-model-forward: review
-  1b-2-pipeline-integration-and-tier1-gate: review
+  1b-1-sd15-native-model-forward: done
+  1b-2-pipeline-integration-and-tier1-gate: done

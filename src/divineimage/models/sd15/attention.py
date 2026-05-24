@@ -17,6 +17,15 @@ def math_sdpa(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor
         return F.scaled_dot_product_attention(q, k, v, dropout_p=0.0, is_causal=False)
 
 
+def spatial_math_sdpa(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
+    """Single-head spatial attention (B, seq, dim) via MATH SDP."""
+    qh = q.unsqueeze(1)
+    kh = k.unsqueeze(1)
+    vh = v.unsqueeze(1)
+    out = math_sdpa(qh, kh, vh)
+    return out.squeeze(1)
+
+
 def geglu(x: torch.Tensor) -> torch.Tensor:
     hidden, gate = x.chunk(2, dim=-1)
     return hidden * F.gelu(gate)

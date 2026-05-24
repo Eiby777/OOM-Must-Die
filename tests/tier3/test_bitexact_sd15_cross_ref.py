@@ -11,14 +11,11 @@ import pytest
 
 from divineimage.cli import main
 from divineimage.models import get_adapter
+from utils.sd15_checkpoint import sd15_checkpoint_path
 
 pytestmark = [pytest.mark.gpu, pytest.mark.reference]
 
 REFERENCE_BUNDLE = Path("references/sd15_vast_24gb")
-_HF_SNAPSHOT = Path(
-    "/home/eiby/.cache/huggingface/hub/models--runwayml--stable-diffusion-v1-5/snapshots/"
-    "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
-)
 
 
 def _bundle_ready() -> bool:
@@ -28,35 +25,22 @@ def _bundle_ready() -> bool:
 
 
 def _checkpoint_ready() -> bool:
-    env = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
-    if env and Path(env).exists():
-        return True
-    return _HF_SNAPSHOT.is_dir()
+    return sd15_checkpoint_path() is not None
 
 
 def _checkpoint_args() -> list[str]:
-    checkpoint = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
-    if checkpoint:
-        return ["--checkpoint", checkpoint]
-    if _HF_SNAPSHOT.is_dir():
-        return ["--checkpoint", str(_HF_SNAPSHOT)]
-    return []
+    checkpoint = sd15_checkpoint_path()
+    if checkpoint is None:
+        return []
+    return ["--checkpoint", str(checkpoint)]
 
 
 @pytest.fixture(autouse=True)
 def _ensure_native_checkpoint(monkeypatch: pytest.MonkeyPatch) -> None:
-    checkpoint = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
-    if checkpoint:
-        monkeypatch.setenv("DIVINEIMAGE_SD15_CHECKPOINT", checkpoint)
-    elif _HF_SNAPSHOT.is_dir():
-        monkeypatch.setenv("DIVINEIMAGE_SD15_CHECKPOINT", str(_HF_SNAPSHOT))
+    checkpoint = sd15_checkpoint_path()
+    if checkpoint is not None:
+        monkeypatch.setenv("DIVINEIMAGE_SD15_CHECKPOINT", str(checkpoint))
     monkeypatch.delenv("DIVINEIMAGE_USE_STUB", raising=False)
-
-
-def _bundle_ready() -> bool:
-    return (REFERENCE_BUNDLE / "manifest.json").is_file() and (
-        REFERENCE_BUNDLE / "final_image.f16"
-    ).is_file()
 
 
 def _run_cli(argv: list[str]) -> int:

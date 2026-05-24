@@ -3,36 +3,23 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 import pytest
 import torch
 
 from divineimage.harness.bit_exact_assert import BitExactAsserter
+from divineimage.models.sd15 import SD15Adapter
 from divineimage.models.sd15.native import SD15Native
+from utils.sd15_checkpoint import require_sd15_checkpoint
 
 pytestmark = [pytest.mark.gpu]
 
-_HF_SNAPSHOT = Path(
-    "/home/eiby/.cache/huggingface/hub/models--runwayml--stable-diffusion-v1-5/snapshots/"
-    "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
-)
-
 
 @pytest.fixture(scope="module")
-def checkpoint_path() -> Path:
-    env = os.environ.get("DIVINEIMAGE_SD15_CHECKPOINT")
-    if env:
-        return Path(env)
-    if _HF_SNAPSHOT.is_dir():
-        return _HF_SNAPSHOT
-    pytest.skip("DIVINEIMAGE_SD15_CHECKPOINT not set and HF snapshot missing")
-
-
-@pytest.fixture(scope="module")
-def native(checkpoint_path: Path) -> SD15Native:
-    os.environ["DIVINEIMAGE_SD15_CHECKPOINT"] = str(checkpoint_path)
-    return SD15Native(torch.device("cuda"))
+def native() -> SD15Native:
+    checkpoint = require_sd15_checkpoint()
+    os.environ["DIVINEIMAGE_SD15_CHECKPOINT"] = str(checkpoint)
+    return SD15Native(torch.device("cuda"), SD15Adapter(), checkpoint=checkpoint)
 
 
 def test_native_single_step_smoke(native: SD15Native) -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
+from divineimage.models.sd15.attention import spatial_math_sdpa
 from divineimage.models.sd15.resnet import Upsample2D
 
 LATENT_SCALE = 0.18215
@@ -50,8 +51,7 @@ class VAEMidAttention(nn.Module):
         q = self.query(hidden_states)
         k = self.key(hidden_states)
         v = self.value(hidden_states)
-        attn = torch.softmax(torch.bmm(q, k.transpose(1, 2)) * (c**-0.5), dim=-1)
-        out = torch.bmm(attn, v)
+        out = spatial_math_sdpa(q, k, v)
         out = self.proj_attn(out)
         out = out.reshape(b, h, w, c).permute(0, 3, 1, 2)
         return residual + out
