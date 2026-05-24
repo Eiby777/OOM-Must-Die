@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from divineimage.models.sd15 import SD15Adapter
+from divineimage.models.sdxl import SDXLAdapter
 
 if TYPE_CHECKING:
     from divineimage.models.protocol import ModelAdapter
@@ -16,4 +17,6 @@ def get_adapter(name: str) -> ModelAdapter | None:
     """Return ModelAdapter for checkpoint name."""
     if name == "sd15":
         return SD15Adapter()
+    if name == "sdxl":
+        return SDXLAdapter()
     return None
