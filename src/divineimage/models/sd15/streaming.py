@@ -113,7 +113,6 @@ class SD15StreamingRunner:
             else {}
         )
         self._resident_vram: dict[str, torch.Tensor] = {}
-        self._block_modules: dict[str, torch.nn.Module] = {}
 
     @property
     def schedule(self) -> Schedule:
@@ -234,17 +233,17 @@ class SD15StreamingRunner:
             if self._streaming and plan.residency_class is not ResidencyClass.RESIDENT:
                 if block_id in self._memory.block_pool.resident_block_ids():
                     self._memory.block_pool.release_vram(block_id)
+                del weight
+                del module
         if ctx.noise_pred is None:
             raise RuntimeError("sd15_streaming: UNet step did not produce noise_pred")
         return ctx.noise_pred
 
     def _get_block_module(self, block_id: str) -> torch.nn.Module:
-        cached = self._block_modules.get(block_id)
-        if cached is not None:
-            return cached
-        module = create_block_module(block_id)
-        self._block_modules[block_id] = module
-        return module
+        import gc
+        gc.collect()
+        torch.cuda.empty_cache()
+        return create_block_module(block_id)
 
     def _resolve_weight(
         self,

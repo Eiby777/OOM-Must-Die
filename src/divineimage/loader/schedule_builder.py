@@ -106,22 +106,15 @@ def _group_tensors_by_block(
 
     for name in sorted(tensor_infos):
         info = tensor_infos[name]
-        if _matches_markers(name, _PAGED_MARKERS):
-            block_id = _match_block_id(name, block_ids)
-            if block_id is None:
-                resident.append(name)
-            else:
-                by_block_lists[block_id].append(name)
+        block_id = _match_block_id(name, block_ids)
+        if block_id is not None:
+            by_block_lists[block_id].append(name)
             continue
         is_small = _tensor_byte_size(info) <= _SMALL_TENSOR_BYTES
         if _matches_markers(name, _RESIDENT_MARKERS) or is_small:
             resident.append(name)
-            continue
-        block_id = _match_block_id(name, block_ids)
-        if block_id is None:
+        else:
             resident.append(name)
-            continue
-        by_block_lists[block_id].append(name)
 
     grouped.by_block = {
         block_id: tuple(names) for block_id, names in by_block_lists.items() if names
@@ -157,15 +150,12 @@ def _classify_block(
     v_max_bytes: int,
     force_resident: bool = False,
 ) -> ResidencyClass:
-    del v_max_bytes
     if force_resident:
         return ResidencyClass.RESIDENT
     if any(_matches_markers(name, _PAGED_MARKERS) for name in tensor_names):
         return ResidencyClass.PAGED
     total_bytes = sum(_tensor_byte_size(tensor_infos[name]) for name in tensor_names)
-    if total_bytes <= _SMALL_TENSOR_BYTES or any(
-        _matches_markers(name, _RESIDENT_MARKERS) for name in tensor_names
-    ):
+    if total_bytes <= _SMALL_TENSOR_BYTES:
         return ResidencyClass.RESIDENT
     return ResidencyClass.STREAMED
 

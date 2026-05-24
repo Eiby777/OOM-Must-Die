@@ -37,10 +37,13 @@ class UNetExecutionContext:
 
 
 def is_synthetic_checkpoint(tensor_infos: dict[str, TensorInfo]) -> bool:
-    """Detect scaffold checkpoints used by infra tests."""
-    for name, info in tensor_infos.items():
-        if name.endswith(".weight") and len(info.shape) == 1:
-            return True
+    """Detect scaffold checkpoints used by infra tests.
+
+    Synthetic checkpoints have exactly one tensor per block (~11 total).
+    Real SD 1.5 UNet derived checkpoints have 200+ tensors.
+    """
+    if len(tensor_infos) < 50:
+        return True
     return False
 
 
@@ -49,56 +52,53 @@ def create_block_module(block_id: str) -> nn.Module:
         return nn.ModuleDict(
             {
                 "time_embedding": TimestepEmbedding(320, _TEMB_CHANNELS),
-                "conv_in": nn.Conv2d(4, 320, 3, padding=1),
             },
         )
     if block_id == "unet.conv_in":
         return nn.Conv2d(4, 320, 3, padding=1)
     if block_id == "unet.down.0":
         return CrossAttnDownBlock2D(
-            320, 320, _TEMB_CHANNELS, num_layers=2, context_dim=_CONTEXT_DIM, add_downsample=True
+            320, 320, temb_channels=_TEMB_CHANNELS, num_layers=2, context_dim=_CONTEXT_DIM, add_downsample=True
         )
     if block_id == "unet.down.1":
         return CrossAttnDownBlock2D(
-            320, 640, _TEMB_CHANNELS, num_layers=2, context_dim=_CONTEXT_DIM, add_downsample=True
+            320, 640, temb_channels=_TEMB_CHANNELS, num_layers=2, context_dim=_CONTEXT_DIM, add_downsample=True
         )
     if block_id == "unet.down.2":
         return CrossAttnDownBlock2D(
-            640, 1280, _TEMB_CHANNELS, num_layers=2, context_dim=_CONTEXT_DIM, add_downsample=True
+            640, 1280, temb_channels=_TEMB_CHANNELS, num_layers=2, context_dim=_CONTEXT_DIM, add_downsample=True
         )
     if block_id == "unet.down.3":
-        return DownBlock2D(1280, 1280, _TEMB_CHANNELS, num_layers=2, add_downsample=False)
+        return DownBlock2D(1280, 1280, temb_channels=_TEMB_CHANNELS, num_layers=2, add_downsample=False)
     if block_id == "unet.mid":
-        return UNetMidBlock2DCrossAttn(1280, _TEMB_CHANNELS, context_dim=_CONTEXT_DIM)
+        return UNetMidBlock2DCrossAttn(1280, temb_channels=_TEMB_CHANNELS, context_dim=_CONTEXT_DIM)
     if block_id == "unet.up.0":
         return UpBlock2D(
             1280,
-            _TEMB_CHANNELS,
+            temb_channels=_TEMB_CHANNELS,
             resnet_in_channels=(2560, 2560, 2560),
             add_upsample=True,
         )
     if block_id == "unet.up.1":
         return CrossAttnUpBlock2D(
             1280,
-            _TEMB_CHANNELS,
+            temb_channels=_TEMB_CHANNELS,
             resnet_in_channels=(2560, 2560, 1920),
             context_dim=_CONTEXT_DIM,
             add_upsample=True,
         )
     if block_id == "unet.up.2":
         return CrossAttnUpBlock2D(
-            1280,
             640,
-            _TEMB_CHANNELS,
+            temb_channels=_TEMB_CHANNELS,
             resnet_in_channels=(1920, 1280, 960),
             context_dim=_CONTEXT_DIM,
             add_upsample=True,
         )
     if block_id == "unet.up.3":
         return CrossAttnUpBlock2D(
-            640,
             320,
-            _TEMB_CHANNELS,
+            temb_channels=_TEMB_CHANNELS,
             resnet_in_channels=(960, 640, 640),
             context_dim=_CONTEXT_DIM,
             add_upsample=False,
