@@ -118,3 +118,35 @@ def _blend_ramp(overlap: int, device: torch.device) -> torch.Tensor:
     if overlap <= 0:
         return torch.ones(1, device=device)
     return torch.linspace(0, 1, overlap, device=device)
+
+
+def compute_window_size(
+    max_vram_mb: int,
+    *,
+    width: int = 64,
+    heaviest_block_mb: int = 986,
+    overhead_per_pixel_mb: float = 11.0,
+    min_window: int = 16,
+) -> tuple[int, int]:
+    """Compute optimal (window, overlap) for a VRAM budget.
+
+    Uses a conservative linear model calibrated on SD 1.5 + RTX 3060:
+      peak_mb ≈ heaviest_block_mb + overhead_per_pixel_mb × window
+
+    Returns (window, overlap).  If window >= width the caller can skip
+    stripping entirely (full latent fits in budget).
+    """
+    if max_vram_mb <= 0:
+        raise ValueError(f"max_vram_mb must be positive, got {max_vram_mb}")
+
+    # Solve for window
+    window = int((max_vram_mb - heaviest_block_mb) / overhead_per_pixel_mb)
+
+    # Clamp to reasonable range, align to 8
+    window = max(min_window, min(window, width))
+    window = (window // 8) * 8
+
+    # Overlap = half window (standard for linear falloff blending)
+    overlap = window // 2
+
+    return window, overlap

@@ -11,6 +11,7 @@ import torch
 from divineimage.models.sd15.streaming import SD15StreamingRunner
 from divineimage.models.sd15.window import (
     blend_to_output,
+    compute_window_size,
     crop_window,
     normalize_output,
     strip_centers,
@@ -22,15 +23,32 @@ class StrippingDenoiser:
 
     Peak VRAM is determined by window size, not image dimensions.
     On RTX 3060 6 GB with window=64: ~1.2 GB peak.
+
+    Two construction modes:
+      - Explicit: pass window + overlap directly
+      - Budgeted: pass max_vram_mb (auto-computes window + overlap)
     """
 
     def __init__(
         self,
         runner: SD15StreamingRunner,
         *,
-        window: int = 64,
-        overlap: int = 32,
+        window: int | None = None,
+        overlap: int | None = None,
+        max_vram_mb: int | None = None,
     ) -> None:
+        if max_vram_mb is not None:
+            if window is not None or overlap is not None:
+                raise ValueError("Pass max_vram_mb OR (window + overlap), not both")
+            latent_w = runner._latent_shape[-1]
+            window, overlap = compute_window_size(max_vram_mb, width=latent_w)
+        elif window is None:
+            # Default: conservative 64-pixel window
+            window = 64
+            overlap = 32
+        elif overlap is None:
+            overlap = window // 2
+
         if overlap >= window:
             raise ValueError(f"overlap ({overlap}) must be < window ({window})")
         self._runner = runner

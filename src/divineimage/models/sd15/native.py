@@ -173,11 +173,13 @@ class SD15Native:
         num_steps: int | None = None,
         guidance_scale: float | None = None,
         use_strips: bool = False,
+        max_vram_mb: int | None = None,
     ) -> torch.Tensor:
         """Sequential CFG denoising, optionally via overlapping strips.
 
         When use_strips=True, the latent is processed in vertical strips
-        to cap peak VRAM at ~window² rather than full spatial grid.
+        to cap peak VRAM.  Pass max_vram_mb to auto-compute strip window
+        size from a VRAM budget (otherwise defaults to window=64).
         """
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
@@ -193,7 +195,10 @@ class SD15Native:
         )
         if use_strips:
             from divineimage.models.sd15.stripping import StrippingDenoiser
-            stripper = StrippingDenoiser(runner)
+            kwargs: dict = {}
+            if max_vram_mb is not None:
+                kwargs["max_vram_mb"] = max_vram_mb
+            stripper = StrippingDenoiser(runner, **kwargs)
 
         current = latents
         for timestep in self._scheduler.timesteps:
@@ -232,10 +237,12 @@ class SD15Native:
         num_steps: int | None = None,
         guidance_scale: float | None = None,
         use_strips: bool = False,
+        max_vram_mb: int | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, bool]:
         """Return (image CHW float16 on CPU, latent CHW f16, text_encoder_evicted).
 
-        Set use_strips=True for low-VRAM mode (processes latent in overlapping strips).
+        Set use_strips=True for low-VRAM mode.
+        Pass max_vram_mb to auto-tune strip window from a VRAM budget.
         """
         cond, uncond = self.encode_prompt(prompt)
         evicted = self.evict_text_encoder()
@@ -247,6 +254,7 @@ class SD15Native:
             num_steps=num_steps,
             guidance_scale=guidance_scale,
             use_strips=use_strips,
+            max_vram_mb=max_vram_mb,
         )
         image = self.decode(latent).cpu()
         return image, latent.cpu(), evicted
