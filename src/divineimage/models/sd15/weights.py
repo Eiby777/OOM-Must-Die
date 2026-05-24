@@ -90,6 +90,7 @@ def load_state_from_bytes(
 ) -> dict[str, torch.Tensor]:
     """Deserialize concatenated block payload into a state dict."""
     raw = payload.detach().cpu().numpy().tobytes()
+    del payload  # free GPU H2D buffer immediately
     offset = 0
     state: dict[str, torch.Tensor] = {}
     for name in tensor_names:

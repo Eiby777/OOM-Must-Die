@@ -16,7 +16,6 @@ _PREFERRED_WEIGHTS = (
 
 _UNET_BLOCK_PREFIXES: tuple[tuple[str, str], ...] = (
     ("conv_in.", "unet.conv_in."),
-    ("time_embedding.", "unet.time_embedding."),
     ("down_blocks.0.", "unet.down.0."),
     ("down_blocks.1.", "unet.down.1."),
     ("down_blocks.2.", "unet.down.2."),
@@ -205,9 +204,17 @@ def _write_safetensors_file(
 
 
 def _prefix_unet_key(key: str) -> str:
+    """Prefix UNet keys with block id.
+
+    Most keys strip the old prefix (conv_in.weight → unet.conv_in.weight).
+    Sub-component keys keep their name (conv_norm_out.weight → unet.conv_out.conv_norm_out.weight)
+    so they survive prefix-stripping to match ModuleDict sub-keys.
+    """
     for src, dst in _UNET_BLOCK_PREFIXES:
         if key.startswith(src):
-            return dst + key[len(src) :]
+            if src in ("conv_norm_out.", "conv_act.", "conv_out."):
+                return dst + key  # keep full sub-component name
+            return dst + key[len(src):]
     return f"unet.{key}"
 
 
