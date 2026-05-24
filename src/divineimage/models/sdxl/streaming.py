@@ -1,0 +1,232 @@
+"""SDXL weight streaming through pinned RAM — Story 2.3 / FR-6."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from divineimage.config.defaults import V_MAX_MB
+from divineimage.engine.memory_manager import MemoryManager
+from divineimage.engine.runner import Engine
+from divineimage.engine.streams.roles import StreamRole
+from divineimage.engine.streams.stream_orchestrator import StreamOrchestrator
+from divineimage.loader.safetensors_reader import MmapDiskBackend, SafetensorsReader, TensorInfo
+from divineimage.loader.schedule import BlockPlan, ResidencyClass, Schedule
+from divineimage.loader.schedule_builder import build_schedule
+from divineimage.models.protocol import ModelAdapter
+from divineimage.models.sdxl.adapter import MODEL_ID
+from divineimage.profiler.bandwidth import (
+    BandwidthProfiler,
+    BandwidthReport,
+    detect_pcie_ceiling_mbps,
+)
+
+_DTYPE_BYTES: dict[str, int] = {
+    "F32": 4,
+    "F16": 2,
+    "BF16": 2,
+}
+
+
+@dataclass(frozen=True)
+class StreamingRunResult:
+    """Output of one SDXL streaming inference run."""
+
+    latent: torch.Tensor
+    peak_vram_bytes: int
+    min_h2d_mbps: float
+    bandwidth_reports: tuple[BandwidthReport, ...]
+
+
+class SDXLStreamingRunner:
+    """Run SDXL block graph with optional pinned-RAM H2D streaming."""
+
+    def __init__(
+        self,
+        adapter: ModelAdapter,
+        derived_checkpoint: Path,
+        device: torch.device,
+        *,
+        streaming: bool = True,
+        v_max_bytes: int | None = None,
+        latent_shape: tuple[int, int, int] = (4, 64, 64),
+        num_steps: int = 4,
+    ) -> None:
+        self._adapter = adapter
+        self._checkpoint = derived_checkpoint
+        self._device = device
+        self._streaming = streaming
+        self._v_max_bytes = v_max_bytes if v_max_bytes is not None else V_MAX_MB * 1024 * 1024
+        self._latent_shape = latent_shape
+        self._num_steps = num_steps
+        self._schedule = build_schedule(
+            adapter,
+            derived_checkpoint,
+            model_id=MODEL_ID,
+            v_max_bytes=self._v_max_bytes,
+        )
+        self._plans_by_id = {plan.block_id: plan for plan in self._schedule.blocks}
+        self._block_byte_sizes = _block_byte_sizes(self._schedule, derived_checkpoint)
+        self._engine = Engine(self._schedule, device=device, v_max_bytes=self._v_max_bytes)
+        if device.type != "cuda":
+            raise RuntimeError("sdxl_streaming: CUDA device required")
+        self._streams = StreamOrchestrator.create_pool(device)
+        self._memory = MemoryManager(
+            self._schedule,
+            v_max_bytes=self._v_max_bytes,
+        )
+        self._bandwidth = BandwidthProfiler()
+        self._pinned_staging = _load_pinned_staging(self._schedule, derived_checkpoint)
+        self._reference_weights = (
+            _preload_gpu_weights(self._pinned_staging, device, self._streams)
+            if not streaming
+            else {}
+        )
+        self._resident_vram: dict[str, torch.Tensor] = {}
+
+    @property
+    def schedule(self) -> Schedule:
+        return self._schedule
+
+    def run(self, *, seed: int) -> StreamingRunResult:
+        latent = _init_latent(seed, self._latent_shape, self._device)
+        peak_vram = 0
+        reports: list[BandwidthReport] = []
+
+        for _step in range(self._num_steps):
+            for block_id in self._schedule.execution_order:
+                plan = self._plans_by_id[block_id]
+                byte_size = self._block_byte_sizes[block_id]
+                weight, transfer_ms = self._resolve_weight(block_id, plan, byte_size)
+                if transfer_ms > 0.0 and byte_size >= 4 * 1024 * 1024:
+                    report = self._bandwidth.report(
+                        leg="vram_pinned",
+                        bytes_moved=byte_size,
+                        duration_ms=transfer_ms,
+                    )
+                    reports.append(report)
+                peak_vram = max(peak_vram, self._memory.memory_policy.allocated_bytes)
+                latent = _apply_block(latent, block_id, weight)
+                if self._streaming and plan.residency_class is ResidencyClass.STREAMED:
+                    self._memory.block_pool.release_vram(block_id)
+
+        min_h2d = min((report.measured_mbps for report in reports), default=0.0)
+        return StreamingRunResult(
+            latent=latent,
+            peak_vram_bytes=peak_vram,
+            min_h2d_mbps=min_h2d,
+            bandwidth_reports=tuple(reports),
+        )
+
+    def _resolve_weight(
+        self,
+        block_id: str,
+        plan: BlockPlan,
+        byte_size: int,
+    ) -> tuple[torch.Tensor, float]:
+        if plan.residency_class is ResidencyClass.RESIDENT:
+            cached = self._resident_vram.get(block_id)
+            if cached is not None:
+                return cached, 0.0
+            pinned = self._pinned_staging[block_id]
+            gpu, transfer_ms = _timed_h2d(pinned, self._device, self._streams)
+            self._memory.block_pool.allocate_vram(block_id, byte_size)
+            self._resident_vram[block_id] = gpu
+            return gpu, transfer_ms
+
+        if not self._streaming:
+            return self._reference_weights[block_id], 0.0
+
+        pinned = self._pinned_staging[block_id]
+        gpu, transfer_ms = _timed_h2d(pinned, self._device, self._streams)
+        self._memory.block_pool.allocate_vram(block_id, byte_size)
+        return gpu, transfer_ms
+
+
+def _block_byte_sizes(schedule: Schedule, checkpoint: Path) -> dict[str, int]:
+    with SafetensorsReader(MmapDiskBackend(checkpoint)) as reader:
+        infos = {name: reader.tensor_info(name) for name in reader.keys()}
+    sizes: dict[str, int] = {}
+    for plan in schedule.blocks:
+        sizes[plan.block_id] = sum(_tensor_byte_size(infos[name]) for name in plan.tensor_names)
+    return sizes
+
+
+def _tensor_byte_size(info: TensorInfo) -> int:
+    element_bytes = _DTYPE_BYTES.get(info.dtype)
+    if element_bytes is None:
+        raise ValueError(f"sdxl_streaming: unsupported dtype {info.dtype!r}")
+    return math.prod(info.shape) * element_bytes
+
+
+def _load_pinned_staging(schedule: Schedule, checkpoint: Path) -> dict[str, torch.Tensor]:
+    staging: dict[str, torch.Tensor] = {}
+    with SafetensorsReader(MmapDiskBackend(checkpoint)) as reader:
+        for plan in schedule.blocks:
+            if not plan.tensor_names:
+                continue
+            payload = b"".join(
+                reader.tensor_data_view(name).tobytes() for name in plan.tensor_names
+            )
+            pinned = torch.empty(len(payload), dtype=torch.uint8, pin_memory=True)
+            pinned.copy_(torch.as_tensor(np.frombuffer(payload, dtype=np.uint8).copy()))
+            staging[plan.block_id] = pinned
+    return staging
+
+
+def _preload_gpu_weights(
+    pinned_staging: dict[str, torch.Tensor],
+    device: torch.device,
+    streams,
+) -> dict[str, torch.Tensor]:
+    weights: dict[str, torch.Tensor] = {}
+    for block_id, pinned in pinned_staging.items():
+        gpu, _ = _timed_h2d(pinned, device, streams)
+        weights[block_id] = gpu
+    return weights
+
+
+def _timed_h2d(
+    pinned: torch.Tensor,
+    device: torch.device,
+    streams,
+) -> tuple[torch.Tensor, float]:
+    num_bytes = pinned.numel()
+    dst = torch.empty(num_bytes, dtype=torch.uint8, device=device)
+    stream = streams.stream_for(StreamRole.H2D)
+    start = torch.cuda.Event(enable_timing=True)
+    end = torch.cuda.Event(enable_timing=True)
+    start.record(stream)
+    with torch.cuda.stream(stream):
+        dst.copy_(pinned, non_blocking=True)
+    end.record(stream)
+    end.synchronize()
+    return dst, start.elapsed_time(end)
+
+
+def _init_latent(seed: int, shape: tuple[int, int, int], device: torch.device) -> torch.Tensor:
+    generator = torch.Generator(device=device)
+    generator.manual_seed(seed)
+    return torch.randn(shape, generator=generator, dtype=torch.float16, device=device)
+
+
+def _apply_block(latent: torch.Tensor, block_id: str, weight: torch.Tensor) -> torch.Tensor:
+    scale = weight.view(-1)[0].to(dtype=latent.dtype, device=latent.device)
+    block_bias = torch.tensor(
+        (hash(block_id) % 997) / 100000.0,
+        dtype=latent.dtype,
+        device=latent.device,
+    )
+    return latent * (1.0 + scale * 0.01) + block_bias
+
+
+def meets_h2d_floor(result: StreamingRunResult, *, floor_mbps: float | None = None) -> bool:
+    """Return True when sustained H2D meets PCIe Gen3 x8 floor (FR-6 / FR-17)."""
+    if not result.bandwidth_reports:
+        return False
+    floor = floor_mbps if floor_mbps is not None else detect_pcie_ceiling_mbps() * 0.95
+    return result.min_h2d_mbps >= floor

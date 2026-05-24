@@ -31,8 +31,8 @@ development_status:
   1b-2-pipeline-integration-and-tier1-gate: done
   epic-2: in-progress
   2-1-sdxl-adapter-contract-tests-red-first: done
-  2-2-sdxl-model-adapter: review
-  2-3-pinned-offload-path-validation: backlog
+  2-2-sdxl-model-adapter: done
+  2-3-pinned-offload-path-validation: review
   2-4-tier-2-gate-sdxl-cross-reference-bit-exact: backlog
   2-5-a3-overlap-validation-and-tier-2-latency: backlog
   epic-2-retrospective: optional

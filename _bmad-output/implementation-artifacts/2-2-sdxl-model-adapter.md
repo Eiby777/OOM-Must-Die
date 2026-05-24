@@ -1,6 +1,6 @@
 # Story 2.2: SDXL Model Adapter
 
-Status: review
+Status: done
 
 ## Story
 
