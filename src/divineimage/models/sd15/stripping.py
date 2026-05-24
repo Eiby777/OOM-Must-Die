@@ -40,8 +40,9 @@ class StrippingDenoiser:
         if max_vram_mb is not None:
             if window is not None or overlap is not None:
                 raise ValueError("Pass max_vram_mb OR (window + overlap), not both")
-            latent_w = runner._latent_shape[-1]
-            window, overlap = compute_window_size(max_vram_mb, width=latent_w)
+            latent_h = runner._latent_shape[1]
+            latent_w = runner._latent_shape[2]
+            window, overlap = compute_window_size(max_vram_mb, width=latent_w, height=latent_h)
         elif window is None:
             # Default: conservative 64-pixel window
             window = 64

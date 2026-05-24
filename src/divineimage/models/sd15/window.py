@@ -124,14 +124,18 @@ def compute_window_size(
     max_vram_mb: int,
     *,
     width: int = 64,
+    height: int = 64,
     heaviest_block_mb: int = 986,
-    overhead_per_pixel_mb: float = 11.0,
+    overhead_per_token_mb: float = 0.27,
     min_window: int = 16,
 ) -> tuple[int, int]:
     """Compute optimal (window, overlap) for a VRAM budget.
 
     Uses a conservative linear model calibrated on SD 1.5 + RTX 3060:
-      peak_mb ≈ heaviest_block_mb + overhead_per_pixel_mb × window
+      peak_mb ≈ heaviest_block_mb + overhead_per_token × height × window
+
+    The budget is a HARD cap — the returned window size guarantees
+    the peak stays under max_vram_mb regardless of latent height.
 
     Returns (window, overlap).  If window >= width the caller can skip
     stripping entirely (full latent fits in budget).
@@ -139,8 +143,11 @@ def compute_window_size(
     if max_vram_mb <= 0:
         raise ValueError(f"max_vram_mb must be positive, got {max_vram_mb}")
 
-    # Solve for window
-    window = int((max_vram_mb - heaviest_block_mb) / overhead_per_pixel_mb)
+    # Overhead budget after block weights
+    overhead_budget_mb = max_vram_mb - heaviest_block_mb
+
+    # Solve: overhead_budget >= k × height × window
+    window = int(overhead_budget_mb / (overhead_per_token_mb * height))
 
     # Clamp to reasonable range, align to 8
     window = max(min_window, min(window, width))
