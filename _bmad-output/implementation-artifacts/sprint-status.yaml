@@ -37,6 +37,6 @@ development_status:
   2-5-a3-overlap-validation-and-tier-2-latency: done
   epic-2-retrospective: optional
   epic-2b: done
-  2b-1-sdxl-native-model-forward: review
-  2b-2-pipeline-integration-and-tier2-gate: review
+  2b-1-sdxl-native-model-forward: done
+  2b-2-pipeline-integration-and-tier2-gate: done
   epic-2b-retrospective: optional

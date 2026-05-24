@@ -83,12 +83,18 @@
 - Overlap tier2 test step count — `num_steps=20`; fixture block size 8MB
 - Latency gate magic default — requires `DIVINEIMAGE_SDXL_REF_WALL_S` env (no silent 120s default)
 
-## Deferred to Epic 2B (2026-05-23)
+## Resolved in Epic 2B (2026-05-24)
 
-- ~~Self-reference compares two synthetic runner modes~~ — **Resolved 2B-2:** native self-ref when checkpoint dir set [tests/tier2/test_self_reference_sdxl.py]
-- ~~No real SDXL UNet forward~~ — **Resolved 2B-1:** native block executor + SDXLNative [src/divineimage/models/sdxl/]
-- ~~CLI SDXL path discards `--prompt`~~ — **Resolved 2B-2:** `_run_sdxl_native` → SDXLNative.generate(prompt=...)
-- Cross-ref test vs vast.ai bundle — **Deferred to Epic 3** (architecture completion); local self-ref is CI minimum [tests/tier3/test_bitexact_sdxl_cross_ref.py]
-- Latency gate vs captured vast.ai wall-clock — **Deferred to Epic 3** when `DIVINEIMAGE_SDXL_REF_WALL_S` from real vast.ai run available
-- A3 overlap does not measure concurrent H2D/compute on separate CUDA streams [src/divineimage/models/sdxl/streaming.py] — optional hardening; roofline formula gate remains
-- Cross-ref test asserts CLI exit code only, not explicit LSB threshold [tests/tier3/test_bitexact_sdxl_cross_ref.py] — unchanged unless test tightened in Epic 3
+- ~~Self-reference compares two synthetic runner modes~~ — native self-ref when checkpoint dir set [tests/tier2/test_self_reference_sdxl.py]
+- ~~No real SDXL UNet forward~~ — native block executor + SDXLNative [src/divineimage/models/sdxl/]
+- ~~CLI SDXL path discards `--prompt`~~ — `_run_sdxl_native` → SDXLNative.generate(prompt=...)
+
+## Deferred to Epic 3 — architecture-complete model validation (2026-05-24)
+
+Per product decision: tier3 **model tests** (cross-ref, latency, full UJ-2 Bit-Exact row) run when architecture is fully prepared in Epic 3, not as Epic 2B blockers.
+
+- **SDXL cross-ref vs vast.ai bundle** — `tests/tier3/test_bitexact_sdxl_cross_ref.py::test_bitexact_sdxl_cross_ref` skips without `references/sdxl_vast_24gb/` + checkpoint; gate wired, execution deferred
+- **SDXL latency ≤ 5× reference** — requires `DIVINEIMAGE_SDXL_REF_WALL_S` from vast.ai capture; gate wired, execution deferred
+- **A3 hardware concurrent stream overlap** — optional hardening beyond roofline formula [src/divineimage/models/sdxl/streaming.py]
+- **Explicit LSB threshold in tier3 cross-ref test** — CLI verify path handles perceptual assert internally; may tighten in Epic 3
+- **Full GPU native test suite in CI** — `test_sdxl_native_forward.py` / slow self-ref require local diffusers checkpoint; CI runs tier1 + fast tier2 only until reference infra lands

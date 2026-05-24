@@ -136,14 +136,14 @@ Complete real SD 1.5 forward on RTX 3060 6 GB using the DivineImage stack (no di
 ### Epic 2: Bit-Exact Text-to-Image — Tier 2 (SDXL) — Infrastructure
 Run SDXL adapter + pinned offload streaming on 6 GB; prove AD-14 plug-and-play (UJ-2 infrastructure).
 **FRs covered:** FR-4..7, FR-10, FR-15..18 (scaffold gates)
-**Done signal:** tier2 SDXL adapter + streaming infra green; AD-14 git diff empty; tier3 gate scaffold + A3/latency wiring. **UJ-2 (native SDXL Bit-Exact) deferred to Epic 2B** — see `epic-2-scope-retrospective.md`.
-**Depends on:** Epic 1B done · **Blocks:** Epic 2B, Epic 3 (adapter contract)
+**Done signal:** tier2 SDXL adapter + streaming infra green; AD-14 git diff empty; tier3 gate scaffold + A3/latency wiring. Native SDXL forward → Epic 2B (done 2026-05-24).
+**Depends on:** Epic 1B done · **Blocks:** Epic 2B (done), Epic 3
 
 ### Epic 2B: SDXL Native Inference — UJ-2 Completion
 Complete real SDXL forward through streaming runner on RTX 3060 6 GB using the DivineImage stack (no diffusers).
-**FRs covered:** FR-10, FR-13, FR-15 (cross-ref + self-ref), FR-6, FR-17, FR-18
-**Done signal:** `divineimage generate --model sdxl` native image on 3060; self-ref byte-identical; cross-ref vs vast.ai when bundle present; latency ≤ 5× reference; Epic 3 UJ-2 row unblocked
-**Depends on:** Epic 2 done · **Blocks:** Epic 3 product success criterion (UJ-2)
+**FRs covered:** FR-10, FR-13, FR-15 (self-ref), FR-6, FR-17, FR-18 (native path)
+**Done signal (2026-05-24):** `divineimage generate --model sdxl --mode=prod` native 1024² with prompt; self-ref byte-identical when local diffusers checkpoint set; AD-14 preserved. **Tier3 model validation** (cross-ref vs vast.ai, latency ≤ 5× reference) deferred until architecture complete in Epic 3 — see `deferred-work.md`.
+**Depends on:** Epic 2 done · **Blocks:** Epic 3 adapter contract; Epic 3 owns full UJ-2 Bit-Exact vs reference bundle
 
 ### Epic 3: Bit-Exact Text-to-Image — Tier 3 (Flux.1 dev) — PROJECT SUCCESS
 Run Flux on 6 GB — the impossible case (UJ-3).
@@ -585,10 +585,9 @@ So that Epic 2B closes and UJ-2 is real before Epic 3 (Flux).
 **Given** Story 2B-1 complete
 **When** `divineimage generate --model sdxl --mode=prod` runs on 3060
 **Then** output is prompt-conditioned native inference (not stub forward)
-**And** self-ref byte-identical; verify roundtrip passes locally
-**And** cross-reference vs `references/sdxl_vast_24gb/` passes when bundle present (0 pixels > 1 LSB)
-**And** latency ≤ 5× reference; A3 overlap report over full generation in verify mode
-**And** Epic 2B marked done — Epic 3 UJ-2 row unblocked
+**And** self-ref byte-identical when local diffusers checkpoint set; verify roundtrip passes locally
+**And** cross-reference vs `references/sdxl_vast_24gb/` and latency ≤ 5× reference — **deferred to Epic 3** (full architecture + model validation gate)
+**And** Epic 2B marked done — Epic 3 unblocked (adapter contract + tier3 model gates)
 
 ---
 

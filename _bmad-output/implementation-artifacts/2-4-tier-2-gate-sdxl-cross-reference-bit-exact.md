@@ -32,8 +32,8 @@ So that Tier-2 matrix row passes (UJ-2, FR-15).
 
 - Cross-ref test skips when `references/sdxl_vast_24gb/` absent (same pattern as SD 1.5 tier3).
 - AD-14 baseline ref defaults to `c032467` (Epic 1B closure before Epic 2); override via `DIVINEIMAGE_AD14_BASE_REF`.
-- Native SDXL path uses Story 2.3 streaming runner (deterministic block-wise latent → VAE decode).
-- Full SDXL UNet forward with real weights deferred to **Epic 2B** (Story 2B-1); see `epic-2-scope-retrospective.md`.
+- Story 2.4 delivered **gate scaffold** (test harness + AD-14). Native forward landed in Epic 2B (done 2026-05-24).
+- **Cross-ref execution** (0 pixels > 1 LSB vs vast.ai bundle) deferred to Epic 3 when architecture is complete — see `deferred-work.md`.
 
 ### References
 

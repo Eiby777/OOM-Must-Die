@@ -1,6 +1,6 @@
 # Story 2B-1: SDXL Native Model Forward
 
-Status: review
+Status: done
 
 ## Story
 
@@ -92,3 +92,4 @@ Composer
 
 - 2026-05-23: Story 2B-1 created — Epic 2B split from Epic 2 closure
 - 2026-05-24: Story 2B-1 implemented — native SDXL forward via streaming block executor
+- 2026-05-24: Story 2B-1 marked done — Epic 2B closure

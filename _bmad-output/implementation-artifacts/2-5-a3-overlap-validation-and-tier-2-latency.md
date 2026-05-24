@@ -34,8 +34,9 @@ So that assumption A3 is measured and Tier-2 latency NFR met (FR-18, NFR-4, A3).
 ## Dev Notes
 
 - M0+ roofline overlap = `min(transfer, compute) / (transfer + compute)` (same as FR-18 formula).
-- Latency gate uses `DIVINEIMAGE_SDXL_REF_WALL_S` (default 120s) × 5 for tier-2 NFR.
-- Epic 2 done signal: tier3 SDXL scaffold + AD-14 + streaming infra + A3/latency gates (native SDXL forward deferred).
+- Latency gate uses `DIVINEIMAGE_SDXL_REF_WALL_S` × 5; skips without env (no silent default).
+- Story 2.5 delivered **A3 roofline scaffold + latency gate wiring**. Epic 2 closed as infrastructure (2026-05-23); native forward in Epic 2B (done 2026-05-24).
+- **Full latency validation** against vast.ai reference timing deferred to Epic 3 — see `deferred-work.md`.
 
 ### References
 

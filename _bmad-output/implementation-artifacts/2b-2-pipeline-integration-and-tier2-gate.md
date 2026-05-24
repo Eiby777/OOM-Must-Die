@@ -1,6 +1,6 @@
 # Story 2B-2: Pipeline Integration and Tier-2 Gate (UJ-2)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -72,3 +72,4 @@ Composer
 
 - 2026-05-23: Story 2B-2 created — Epic 2B split from Epic 2 closure
 - 2026-05-24: Story 2B-2 implemented — CLI native integration; vast.ai gates deferred to Epic 3
+- 2026-05-24: Story 2B-2 marked done — tier3 model validation deferred until architecture complete
