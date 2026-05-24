@@ -235,14 +235,14 @@ class SD15StreamingRunner:
                     self._memory.block_pool.release_vram(block_id)
                 del weight
                 del module
+                import gc
+                gc.collect()
+                torch.cuda.empty_cache()
         if ctx.noise_pred is None:
             raise RuntimeError("sd15_streaming: UNet step did not produce noise_pred")
         return ctx.noise_pred
 
     def _get_block_module(self, block_id: str) -> torch.nn.Module:
-        import gc
-        gc.collect()
-        torch.cuda.empty_cache()
         return create_block_module(block_id)
 
     def _resolve_weight(
@@ -264,6 +264,7 @@ class SD15StreamingRunner:
         if not self._streaming:
             return self._reference_weights[block_id], 0.0
 
+        torch.cuda.empty_cache()
         pinned = self._pinned_staging[block_id]
         gpu, transfer_ms = _timed_h2d(pinned, self._device, self._streams)
         self._memory.block_pool.allocate_vram(block_id, byte_size)

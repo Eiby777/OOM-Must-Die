@@ -130,14 +130,15 @@ def load_block_weights(
         device=device,
         key_prefix=key_prefix,
     )
+    module.to(device=device, dtype=torch.float16)
     missing, unexpected = module.load_state_dict(state, strict=False)
+    del state
     if missing:
         raise RuntimeError(f"sd15/block_executor: missing weights for {key_prefix}: {missing[:3]}")
     if unexpected:
         raise RuntimeError(
             f"sd15/block_executor: unexpected weights for {key_prefix}: {unexpected[:3]}",
         )
-    module.to(device=device, dtype=torch.float16)
 
 
 def execute_block(

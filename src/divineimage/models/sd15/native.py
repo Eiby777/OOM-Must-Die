@@ -138,8 +138,8 @@ class SD15Native:
             return_tensors="pt",
         )
         input_ids = tokens.input_ids.to(self.device)
-        with torch.inference_mode():
-            return self._text_encoder(input_ids)
+        result = self._text_encoder(input_ids)
+        return result
 
     def encode_prompt(self, prompt: str) -> tuple[torch.Tensor, torch.Tensor]:
         """Return (cond, uncond) embeddings."""
