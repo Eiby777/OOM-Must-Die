@@ -1,6 +1,6 @@
 # Story 2.4: Tier-2 Gate — SDXL Cross-Reference Bit-Exact
 
-Status: review
+Status: done
 
 ## Story
 
@@ -33,7 +33,7 @@ So that Tier-2 matrix row passes (UJ-2, FR-15).
 - Cross-ref test skips when `references/sdxl_vast_24gb/` absent (same pattern as SD 1.5 tier3).
 - AD-14 baseline ref defaults to `c032467` (Epic 1B closure before Epic 2); override via `DIVINEIMAGE_AD14_BASE_REF`.
 - Native SDXL path uses Story 2.3 streaming runner (deterministic block-wise latent → VAE decode).
-- Full SDXL UNet forward with real weights deferred until vast.ai reference capture workflow.
+- Full SDXL UNet forward with real weights deferred to **Epic 2B** (Story 2B-1); see `epic-2-scope-retrospective.md`.
 
 ### References
 

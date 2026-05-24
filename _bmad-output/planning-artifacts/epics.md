@@ -133,10 +133,17 @@ Complete real SD 1.5 forward on RTX 3060 6 GB using the DivineImage stack (no di
 **Done signal:** `divineimage generate` native image on 3060; self-ref byte-identical; diffusers bridge removed from runtime path; Epic 2 unblocked
 **Depends on:** Epic 1 done · **Blocks:** Epic 2
 
-### Epic 2: Bit-Exact Text-to-Image — Tier 2 (SDXL)
-Run SDXL with pinned offload on 6 GB; Bit-Exact + AD-14 zero core diff (UJ-2).
-**FRs covered:** FR-4..7, FR-10, FR-15..18
-**Done signal:** tier3 SDXL Bit-Exact + AD-14 git diff empty + latency ≤ 5× reference
+### Epic 2: Bit-Exact Text-to-Image — Tier 2 (SDXL) — Infrastructure
+Run SDXL adapter + pinned offload streaming on 6 GB; prove AD-14 plug-and-play (UJ-2 infrastructure).
+**FRs covered:** FR-4..7, FR-10, FR-15..18 (scaffold gates)
+**Done signal:** tier2 SDXL adapter + streaming infra green; AD-14 git diff empty; tier3 gate scaffold + A3/latency wiring. **UJ-2 (native SDXL Bit-Exact) deferred to Epic 2B** — see `epic-2-scope-retrospective.md`.
+**Depends on:** Epic 1B done · **Blocks:** Epic 2B, Epic 3 (adapter contract)
+
+### Epic 2B: SDXL Native Inference — UJ-2 Completion
+Complete real SDXL forward through streaming runner on RTX 3060 6 GB using the DivineImage stack (no diffusers).
+**FRs covered:** FR-10, FR-13, FR-15 (cross-ref + self-ref), FR-6, FR-17, FR-18
+**Done signal:** `divineimage generate --model sdxl` native image on 3060; self-ref byte-identical; cross-ref vs vast.ai when bundle present; latency ≤ 5× reference; Epic 3 UJ-2 row unblocked
+**Depends on:** Epic 2 done · **Blocks:** Epic 3 product success criterion (UJ-2)
 
 ### Epic 3: Bit-Exact Text-to-Image — Tier 3 (Flux.1 dev) — PROJECT SUCCESS
 Run Flux on 6 GB — the impossible case (UJ-3).
@@ -473,9 +480,9 @@ So that UJ-1 is achieved before SDXL (Epic 2).
 
 ---
 
-## Epic 2: Bit-Exact Text-to-Image — Tier 2 (SDXL)
+## Epic 2: Bit-Exact Text-to-Image — Tier 2 (SDXL) — Infrastructure
 
-Run SDXL with pinned offload; prove AD-14 plug-and-play (UJ-2).
+Run SDXL adapter + pinned offload streaming; prove AD-14 plug-and-play. **Native Bit-Exact (UJ-2) → Epic 2B.**
 
 ### Story 2.1: SDXL Adapter Contract Tests (Red First)
 
@@ -543,7 +550,45 @@ So that assumption A3 is measured and Tier-2 latency NFR met (FR-18, NFR-4, A3).
 **When** profiler overlap report runs over full SDXL generation in verify mode
 **Then** overlap % reported per Step matches M0+ roofline expectations (document in ADR if diverged)
 **And** wall-clock ≤ 5× reference under `--mode=prod`
-**And** Epic 2 done signal met
+**And** Epic 2 infrastructure done signal met (UJ-2 native forward → Epic 2B)
+
+---
+
+## Epic 2B: SDXL Native Inference — UJ-2 Completion
+
+Complete real SDXL forward on 6 GB via streaming runner (mirrors Epic 1B pattern for SD 1.5).
+
+### Story 2B-1: SDXL Native Model Forward
+
+As Eiby,
+I want dual text encoders + SDXL UNet + scheduler + VAE forward through the streaming runner,
+So that synthetic `_apply_block` is replaced with real denoise math (M2 / UJ-2 foundation).
+
+**Acceptance Criteria:**
+
+**Given** Epic 2 complete with frozen core and working `SDXLStreamingRunner`
+**When** I implement native modules under `models/sdxl/` only
+**Then** real UNet block forward runs through existing block schedule (math SDP, CFG batch=2)
+**And** dual text encoders produce cond/uncond + pooled embeddings; encoders evicted after encode
+**And** deterministic scheduler + VAE decode produce RGB latent output
+**And** `tests/tier2/test_sdxl_native_forward.py` passes on GPU
+**And** peak VRAM ≤ V_max every step; AD-14 core dirs git diff empty
+
+### Story 2B-2: Pipeline Integration and Tier-2 Gate (UJ-2)
+
+As Eiby,
+I want `divineimage generate` / `verify` using the native SDXL streaming stack,
+So that Epic 2B closes and UJ-2 is real before Epic 3 (Flux).
+
+**Acceptance Criteria:**
+
+**Given** Story 2B-1 complete
+**When** `divineimage generate --model sdxl --mode=prod` runs on 3060
+**Then** output is prompt-conditioned native inference (not stub forward)
+**And** self-ref byte-identical; verify roundtrip passes locally
+**And** cross-reference vs `references/sdxl_vast_24gb/` passes when bundle present (0 pixels > 1 LSB)
+**And** latency ≤ 5× reference; A3 overlap report over full generation in verify mode
+**And** Epic 2B marked done — Epic 3 UJ-2 row unblocked
 
 ---
 

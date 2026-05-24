@@ -1,6 +1,6 @@
 # Story 2.3: Pinned Offload Path Validation
 
-Status: review
+Status: done
 
 ## Story
 

@@ -76,7 +76,18 @@
 
 ## Deferred from: code review of Epic 2 stories 2.1–2.5 (2026-05-24)
 
-- Self-reference compares two synthetic runner modes, not real GPU inference [tests/tier2/test_self_reference_sdxl.py] — scaffold limitation per Story 2.3 dev notes
-- No real SDXL UNet forward — stub `_apply_block` cannot satisfy FR-15 vs vast.ai reference [src/divineimage/models/sdxl/streaming.py:953] — explicit deferral in Story 2.4 dev notes
-- Cross-ref test asserts CLI exit code only, not explicit LSB threshold [tests/tier3/test_bitexact_sdxl_cross_ref.py:1482] — CLI verify path handles perceptual assert internally
-- A3 overlap does not measure concurrent H2D/compute on separate CUDA streams [src/divineimage/models/sdxl/streaming.py:784-833] — scaffold validates roofline formula not hardware overlap
+**Resolved in Epic 2 closure (2026-05-23):**
+
+- AD-14 violation — `profiler/roofline.py` moved to `models/sdxl/roofline.py`; shared `tests/utils/ad14_gate.py`
+- Sprint status inconsistency — epic-2/2-5 aligned; epic split documented in `epic-2-scope-retrospective.md`
+- Overlap tier2 test step count — `num_steps=20`; fixture block size 8MB
+- Latency gate magic default — requires `DIVINEIMAGE_SDXL_REF_WALL_S` env (no silent 120s default)
+
+## Deferred to Epic 2B (2026-05-23)
+
+- Self-reference compares two synthetic runner modes, not real GPU inference [tests/tier2/test_self_reference_sdxl.py] — Story 2B-2
+- No real SDXL UNet forward — stub `_apply_block` cannot satisfy FR-15 vs vast.ai reference [src/divineimage/models/sdxl/streaming.py:295] — Story 2B-1
+- Cross-ref test vs vast.ai bundle — skips without `references/sdxl_vast_24gb/` — Story 2B-2
+- CLI SDXL path discards `--prompt` [src/divineimage/cli.py] — Story 2B-1/2B-2
+- A3 overlap does not measure concurrent H2D/compute on separate CUDA streams [src/divineimage/models/sdxl/streaming.py] — optional hardening in 2B-2 or ADR deferral
+- Cross-ref test asserts CLI exit code only, not explicit LSB threshold [tests/tier3/test_bitexact_sdxl_cross_ref.py] — CLI verify path handles perceptual assert internally; unchanged in Epic 2B unless test tightened
