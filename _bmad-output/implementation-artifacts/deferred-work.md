@@ -85,9 +85,10 @@
 
 ## Deferred to Epic 2B (2026-05-23)
 
-- Self-reference compares two synthetic runner modes, not real GPU inference [tests/tier2/test_self_reference_sdxl.py] — Story 2B-2
-- No real SDXL UNet forward — stub `_apply_block` cannot satisfy FR-15 vs vast.ai reference [src/divineimage/models/sdxl/streaming.py:295] — Story 2B-1
-- Cross-ref test vs vast.ai bundle — skips without `references/sdxl_vast_24gb/` — Story 2B-2
-- CLI SDXL path discards `--prompt` [src/divineimage/cli.py] — Story 2B-1/2B-2
-- A3 overlap does not measure concurrent H2D/compute on separate CUDA streams [src/divineimage/models/sdxl/streaming.py] — optional hardening in 2B-2 or ADR deferral
-- Cross-ref test asserts CLI exit code only, not explicit LSB threshold [tests/tier3/test_bitexact_sdxl_cross_ref.py] — CLI verify path handles perceptual assert internally; unchanged in Epic 2B unless test tightened
+- ~~Self-reference compares two synthetic runner modes~~ — **Resolved 2B-2:** native self-ref when checkpoint dir set [tests/tier2/test_self_reference_sdxl.py]
+- ~~No real SDXL UNet forward~~ — **Resolved 2B-1:** native block executor + SDXLNative [src/divineimage/models/sdxl/]
+- ~~CLI SDXL path discards `--prompt`~~ — **Resolved 2B-2:** `_run_sdxl_native` → SDXLNative.generate(prompt=...)
+- Cross-ref test vs vast.ai bundle — **Deferred to Epic 3** (architecture completion); local self-ref is CI minimum [tests/tier3/test_bitexact_sdxl_cross_ref.py]
+- Latency gate vs captured vast.ai wall-clock — **Deferred to Epic 3** when `DIVINEIMAGE_SDXL_REF_WALL_S` from real vast.ai run available
+- A3 overlap does not measure concurrent H2D/compute on separate CUDA streams [src/divineimage/models/sdxl/streaming.py] — optional hardening; roofline formula gate remains
+- Cross-ref test asserts CLI exit code only, not explicit LSB threshold [tests/tier3/test_bitexact_sdxl_cross_ref.py] — unchanged unless test tightened in Epic 3

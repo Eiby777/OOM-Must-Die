@@ -33,12 +33,11 @@ from divineimage.harness.reference_io import (
 from divineimage.models import get_adapter
 from divineimage.models.sdxl import (
     SDXLAdapter,
-    SDXLStreamingRunner,
     resolve_sdxl_derived_checkpoint,
 )
+from divineimage.models.sdxl.native import SDXLNative, SDXLNativeConfig
 from divineimage.pipelines.stub_policy import resolve_use_stub, use_stub_pipeline
 from divineimage.pipelines.text_to_image import TextToImageConfig, TextToImagePipeline
-from divineimage.vae.decoder import decode_tiled
 
 MODEL_CHOICES = ("sd15", "sdxl", "flux")
 DEFAULT_OUTPUT_SHAPE = (1, 3, 512, 512)
@@ -200,22 +199,13 @@ def _run_sdxl_native(
     config: TextToImageConfig,
     device: torch.device,
 ) -> torch.Tensor:
-    del prompt  # streaming runner uses deterministic latent init from seed only (Story 2.3)
-    derived = resolve_sdxl_derived_checkpoint()
-    result = SDXLStreamingRunner(
-        SDXLAdapter(),
-        derived,
-        device,
-        streaming=True,
-        latent_shape=(4, config.latent_h, config.latent_w),
+    native_config = SDXLNativeConfig(
         num_steps=config.num_steps,
-    ).run(seed=seed)
-    image = decode_tiled(
-        result.latent,
-        image_h=config.image_h,
-        image_w=config.image_w,
-        tile_size=config.tile_size,
+        height=config.image_h,
+        width=config.image_w,
     )
+    native = SDXLNative(device, SDXLAdapter(), config=native_config)
+    image, _, _ = native.generate(prompt=prompt, seed=seed, num_steps=config.num_steps)
     return image.unsqueeze(0)
 
 
@@ -234,7 +224,13 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
     if args.model == "sdxl":
         stub = _resolve_sdxl_stub(None, require_native=require_native)
         steps = 4 if stub else 20
-        config = TextToImageConfig(image_h=512, image_w=512, num_steps=steps)
+        config = TextToImageConfig(
+            image_h=1024,
+            image_w=1024,
+            latent_h=128,
+            latent_w=128,
+            num_steps=steps,
+        )
         if not stub:
             if not torch.cuda.is_available():
                 raise RuntimeError("cli: sdxl native inference requires CUDA")

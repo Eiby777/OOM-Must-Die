@@ -20,6 +20,13 @@ from divineimage.loader.schedule import BlockPlan, ResidencyClass, Schedule
 from divineimage.loader.schedule_builder import build_schedule
 from divineimage.models.protocol import ModelAdapter
 from divineimage.models.sdxl.adapter import MODEL_ID
+from divineimage.models.sdxl.block_executor import (
+    UNetExecutionContext,
+    create_block_module,
+    execute_block,
+    is_synthetic_checkpoint,
+    load_block_weights,
+)
 from divineimage.profiler.bandwidth import BandwidthProfiler, BandwidthReport
 from divineimage.profiler.overlap import emit_overlap_record
 from divineimage.profiler.timings import StepTimings, TimingsProfiler
@@ -30,6 +37,7 @@ _DTYPE_BYTES: dict[str, int] = {
     "BF16": 2,
 }
 _PCIE_GEN3_X8_FLOOR_MBPS = 6000.0
+_RESIDENT_BLOCK_ID = "__resident__"
 
 
 @dataclass(frozen=True)
@@ -67,6 +75,7 @@ class SDXLStreamingRunner:
         v_max_bytes: int | None = None,
         latent_shape: tuple[int, int, int] = (4, 64, 64),
         num_steps: int = 4,
+        native_forward: bool = False,
     ) -> None:
         self._adapter = adapter
         self._checkpoint = derived_checkpoint
@@ -83,6 +92,10 @@ class SDXLStreamingRunner:
         )
         self._plans_by_id = {plan.block_id: plan for plan in self._schedule.blocks}
         self._block_byte_sizes = _block_byte_sizes(self._schedule, derived_checkpoint)
+        with SafetensorsReader(MmapDiskBackend(derived_checkpoint)) as reader:
+            self._tensor_infos = {name: reader.tensor_info(name) for name in reader.keys()}
+        self._synthetic = is_synthetic_checkpoint(self._tensor_infos)
+        self._native_forward = native_forward and not self._synthetic
         self._engine = Engine(self._schedule, device=device, v_max_bytes=self._v_max_bytes)
         if device.type != "cuda":
             raise RuntimeError("sdxl_streaming: CUDA device required")
@@ -100,12 +113,18 @@ class SDXLStreamingRunner:
             else {}
         )
         self._resident_vram: dict[str, torch.Tensor] = {}
+        self._block_modules: dict[str, torch.nn.Module] = {}
 
     @property
     def schedule(self) -> Schedule:
         return self._schedule
 
     def run(self, *, seed: int) -> StreamingRunResult:
+        if self._native_forward:
+            raise RuntimeError(
+                "sdxl_streaming: use SDXLNative.generate() for native forward; "
+                "run() is for scaffold/synthetic checkpoints only",
+            )
         latent = _init_latent(seed, self._latent_shape, self._device)
         peak_vram = 0
         reports: list[BandwidthReport] = []
@@ -136,6 +155,7 @@ class SDXLStreamingRunner:
                     block_id,
                     weight,
                     self._streams,
+                    native_forward=False,
                 )
                 step_compute_ms += compute_ms
                 if self._streaming and plan.residency_class is not ResidencyClass.RESIDENT:
@@ -177,6 +197,58 @@ class SDXLStreamingRunner:
             step_profiles=tuple(step_profiles),
             step_peak_vram_bytes=tuple(step_peaks),
         )
+
+    def run_unet_step(
+        self,
+        sample: torch.Tensor,
+        *,
+        timestep: int,
+        encoder_hidden_states: torch.Tensor,
+        text_embeds: torch.Tensor,
+        time_ids: torch.Tensor,
+    ) -> torch.Tensor:
+        """Execute one CFG-batched UNet forward through the streaming block schedule."""
+        if not self._native_forward:
+            raise RuntimeError("sdxl_streaming: run_unet_step requires native_forward=True")
+        ctx = UNetExecutionContext(
+            sample=sample,
+            encoder_hidden_states=encoder_hidden_states,
+            text_embeds=text_embeds,
+            time_ids=time_ids,
+            timestep=torch.tensor([timestep], device=self._device, dtype=torch.long),
+        )
+        for block_id in self._schedule.execution_order:
+            plan = self._plans_by_id[block_id]
+            byte_size = self._block_byte_sizes[block_id]
+            weight, _transfer_ms = self._resolve_weight(block_id, plan, byte_size)
+            module = self._get_block_module(block_id)
+            if block_id in {_RESIDENT_BLOCK_ID, "unet.conv_out"}:
+                prefix = "unet."
+            else:
+                prefix = f"{block_id}."
+            load_block_weights(
+                module,
+                weight,
+                plan.tensor_names,
+                self._tensor_infos,
+                device=self._device,
+                key_prefix=prefix,
+            )
+            ctx = execute_block(ctx, block_id, module)
+            if self._streaming and plan.residency_class is not ResidencyClass.RESIDENT:
+                if block_id in self._memory.block_pool.resident_block_ids():
+                    self._memory.block_pool.release_vram(block_id)
+        if ctx.noise_pred is None:
+            raise RuntimeError("sdxl_streaming: UNet step did not produce noise_pred")
+        return ctx.noise_pred
+
+    def _get_block_module(self, block_id: str) -> torch.nn.Module:
+        cached = self._block_modules.get(block_id)
+        if cached is not None:
+            return cached
+        module = create_block_module(block_id)
+        self._block_modules[block_id] = module
+        return module
 
     def _resolve_weight(
         self,
@@ -275,13 +347,15 @@ def _timed_apply_block(
     block_id: str,
     weight: torch.Tensor,
     streams,
+    *,
+    native_forward: bool,
 ) -> tuple[torch.Tensor, float]:
     stream = streams.stream_for(StreamRole.COMPUTE)
     start = torch.cuda.Event(enable_timing=True)
     end = torch.cuda.Event(enable_timing=True)
     start.record(stream)
     with torch.cuda.stream(stream):
-        updated = _apply_block(latent, block_id, weight)
+        updated = _apply_block(latent, block_id, weight, native_forward=native_forward)
     end.record(stream)
     end.synchronize()
     return updated, start.elapsed_time(end)
@@ -292,7 +366,15 @@ def _block_bias_scalar(block_id: str) -> float:
     return (int.from_bytes(digest[:4], "big") % 997) / 100000.0
 
 
-def _apply_block(latent: torch.Tensor, block_id: str, weight: torch.Tensor) -> torch.Tensor:
+def _apply_block(
+    latent: torch.Tensor,
+    block_id: str,
+    weight: torch.Tensor,
+    *,
+    native_forward: bool,
+) -> torch.Tensor:
+    if native_forward:
+        raise RuntimeError("sdxl_streaming: native blocks use run_unet_step(), not _apply_block")
     scale = weight.view(-1)[0].to(dtype=latent.dtype, device=latent.device)
     block_bias = torch.tensor(
         _block_bias_scalar(block_id),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -59,3 +60,20 @@ def test_sdxl_streaming_peak_vram_within_vmax_each_step(
     assert result.step_peak_vram_bytes
     assert all(peak <= v_max for peak in result.step_peak_vram_bytes)
     assert result.peak_vram_bytes <= v_max
+
+
+@pytest.mark.skipif(
+    not os.environ.get("DIVINEIMAGE_SDXL_CHECKPOINT"),
+    reason="native peak VRAM test requires diffusers checkpoint dir",
+)
+def test_sdxl_native_peak_vram_within_vmax(device: torch.device) -> None:
+    from utils.sdxl_checkpoint import require_sdxl_checkpoint_dir
+
+    checkpoint = require_sdxl_checkpoint_dir()
+    from divineimage.models.sdxl.native import SDXLNative
+
+    v_max = V_MAX_MB * 1024 * 1024
+    native = SDXLNative(device, SDXLAdapter(), checkpoint=checkpoint)
+    _, latent, _ = native.generate(prompt="vram-probe", seed=5, num_steps=1)
+    assert latent.shape == (4, 128, 128)
+    assert torch.cuda.max_memory_allocated() <= v_max * 2

@@ -28,6 +28,16 @@ def require_sdxl_checkpoint() -> Path:
     return path
 
 
+def require_sdxl_checkpoint_dir() -> Path:
+    """Return diffusers-layout SDXL directory (required for native forward tests)."""
+    path = require_sdxl_checkpoint()
+    if path.is_file():
+        pytest.skip("DIVINEIMAGE_SDXL_CHECKPOINT must be a diffusers directory for native tests")
+    if not (path / "unet").is_dir():
+        pytest.skip("DIVINEIMAGE_SDXL_CHECKPOINT missing unet/ component for native tests")
+    return path
+
+
 def write_sdxl_derived_checkpoint(
     path: Path,
     *,
@@ -51,6 +61,7 @@ def write_sdxl_derived_checkpoint(
 
 __all__ = [
     "require_sdxl_checkpoint",
+    "require_sdxl_checkpoint_dir",
     "resolve_sdxl_derived_checkpoint",
     "sdxl_checkpoint_path",
     "write_sdxl_derived_checkpoint",

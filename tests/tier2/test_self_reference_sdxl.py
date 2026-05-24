@@ -1,15 +1,19 @@
-"""Story 2.3 tier2 gate: SDXL pinned-RAM streaming self-reference."""
+"""Story 2.3 / 2B tier2 gate: SDXL streaming self-reference."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 import torch
 
 from divineimage.harness.bit_exact_assert import BitExactAsserter
-from divineimage.models.sdxl import SDXLAdapter, SDXLStreamingRunner
-from utils.sdxl_checkpoint import write_sdxl_derived_checkpoint
+from divineimage.models.sdxl import SDXLAdapter, SDXLNative, SDXLStreamingRunner
+from utils.sdxl_checkpoint import (
+    require_sdxl_checkpoint_dir,
+    write_sdxl_derived_checkpoint,
+)
 
 pytestmark = pytest.mark.gpu
 
@@ -67,3 +71,13 @@ def test_sdxl_streaming_paging_off_vs_on_same_hardware(
         num_steps=2,
     ).run(seed=7)
     BitExactAsserter().assert_identical_cuda(off.latent, on.latent)
+
+
+@pytest.mark.slow
+def test_sdxl_native_self_reference_byte_identical() -> None:
+    checkpoint = require_sdxl_checkpoint_dir()
+    os.environ["DIVINEIMAGE_SDXL_CHECKPOINT"] = str(checkpoint)
+    native = SDXLNative(torch.device("cuda"), SDXLAdapter(), checkpoint=checkpoint)
+    first, _, _ = native.generate(prompt="sdxl-native-self-ref", seed=42, num_steps=4)
+    second, _, _ = native.generate(prompt="sdxl-native-self-ref", seed=42, num_steps=4)
+    BitExactAsserter().assert_identical_cuda(first.cuda(), second.cuda())

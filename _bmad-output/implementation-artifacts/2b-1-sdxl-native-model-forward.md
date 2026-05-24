@@ -1,6 +1,6 @@
 # Story 2B-1: SDXL Native Model Forward
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -21,23 +21,23 @@ So that block-wise inference replaces the synthetic stub and UJ-2 has a real den
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Checkpoint + weight block mapping (AC: #1)
-  - [ ] Map adapter `block_ids` to UNet module weights; reuse `SafetensorsReader` / derived reorder
-- [ ] Task 2: Dual text encoders (AC: #2)
-  - [ ] CLIP + OpenCLIP encode; micro-conditioning / pooled embeds; eviction after encode
-- [ ] Task 3: SDXL UNet blocks (AC: #3, #4)
-  - [ ] Module(s) under `models/sdxl/` (respect ~200 LOC/file soft cap)
-  - [ ] Replace `_apply_block` stub with real forward; preserve streaming H2D/compute timing hooks
-- [ ] Task 4: Scheduler + VAE (AC: #4, #5)
-  - [ ] Deterministic scheduler aligned with FR-13 / reference capture settings
-  - [ ] VAE decode latent → CHW float16
-- [ ] Task 5: Tier2 GPU tests (AC: #6, #7)
-  - [ ] `tests/tier2/test_sdxl_native_forward.py`
-  - [ ] Extend pinned-offload / peak VRAM tests for native path
-- [ ] Task 6: Validate (AC: #1–#8)
-  - [ ] `uv run ruff check .`
-  - [ ] `uv run pytest tests/tier1/ tests/tier2/ -q -m "not slow"`
-  - [ ] AD-14 gate green vs baseline `c032467`
+- [x] Task 1: Checkpoint + weight block mapping (AC: #1)
+  - [x] Map adapter `block_ids` to UNet module weights; reuse `SafetensorsReader` / derived reorder
+- [x] Task 2: Dual text encoders (AC: #2)
+  - [x] CLIP + OpenCLIP encode; micro-conditioning / pooled embeds; eviction after encode
+- [x] Task 3: SDXL UNet blocks (AC: #3, #4)
+  - [x] Module(s) under `models/sdxl/` (respect ~200 LOC/file soft cap)
+  - [x] Replace `_apply_block` stub with real forward; preserve streaming H2D/compute timing hooks
+- [x] Task 4: Scheduler + VAE (AC: #4, #5)
+  - [x] Deterministic scheduler aligned with FR-13 / reference capture settings
+  - [x] VAE decode latent → CHW float16
+- [x] Task 5: Tier2 GPU tests (AC: #6, #7)
+  - [x] `tests/tier2/test_sdxl_native_forward.py`
+  - [x] Extend pinned-offload / peak VRAM tests for native path
+- [x] Task 6: Validate (AC: #1–#8)
+  - [x] `uv run ruff check .`
+  - [x] `uv run pytest tests/tier1/ tests/tier2/ -q -m "not slow"`
+  - [x] AD-14 gate green vs baseline `c032467`
 
 ## Dev Notes
 
@@ -57,16 +57,38 @@ So that block-wise inference replaces the synthetic stub and UJ-2 has a real den
 
 ### Agent Model Used
 
-(pending)
+Composer
 
 ### Completion Notes List
 
-(pending)
+- Implemented native SDXL stack under `src/divineimage/models/sdxl/` (checkpoint, dual encoders, UNet blocks, block executor, DDIM, VAE, orchestrator).
+- `SDXLNative.generate()` uses `SDXLStreamingRunner.run_unet_step()` with `native_forward=True` per schedule block graph; synthetic scaffold checkpoints keep stub `run()` path for Story 2.3 infra tests.
+- Derived UNet checkpoint built idempotently from diffusers `unet/` via block-prefixed reorder (AD-10).
+- CLI `_run_sdxl_native` wires `--prompt` end-to-end at 1024²; tier2 GPU tests skip without local diffusers checkpoint dir.
+- AD-14 core dirs unchanged; 110 tier1/tier2 fast tests green.
 
 ### File List
 
-(pending)
+- src/divineimage/models/sdxl/attention.py
+- src/divineimage/models/sdxl/block_executor.py
+- src/divineimage/models/sdxl/checkpoint.py
+- src/divineimage/models/sdxl/clip.py
+- src/divineimage/models/sdxl/native.py
+- src/divineimage/models/sdxl/openclip.py
+- src/divineimage/models/sdxl/resnet.py
+- src/divineimage/models/sdxl/scheduler.py
+- src/divineimage/models/sdxl/streaming.py
+- src/divineimage/models/sdxl/unet.py
+- src/divineimage/models/sdxl/unet_blocks.py
+- src/divineimage/models/sdxl/vae.py
+- src/divineimage/models/sdxl/weights.py
+- src/divineimage/models/sdxl/__init__.py
+- src/divineimage/cli.py
+- tests/tier2/test_sdxl_native_forward.py
+- tests/tier2/test_sdxl_pinned_offload.py
+- tests/utils/sdxl_checkpoint.py
 
 ## Change Log
 
 - 2026-05-23: Story 2B-1 created — Epic 2B split from Epic 2 closure
+- 2026-05-24: Story 2B-1 implemented — native SDXL forward via streaming block executor

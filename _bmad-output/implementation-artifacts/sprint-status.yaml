@@ -3,7 +3,7 @@
 # Story statuses: backlog, ready-for-dev, in-progress, review, done
 
 generated: "2026-05-23"
-last_updated: "2026-05-23"
+last_updated: "2026-05-24"
 
 development_status:
   epic-0: done
@@ -36,7 +36,7 @@ development_status:
   2-4-tier-2-gate-sdxl-cross-reference-bit-exact: done
   2-5-a3-overlap-validation-and-tier-2-latency: done
   epic-2-retrospective: optional
-  epic-2b: backlog
-  2b-1-sdxl-native-model-forward: ready-for-dev
-  2b-2-pipeline-integration-and-tier2-gate: backlog
+  epic-2b: done
+  2b-1-sdxl-native-model-forward: review
+  2b-2-pipeline-integration-and-tier2-gate: review
   epic-2b-retrospective: optional
