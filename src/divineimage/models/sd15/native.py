@@ -10,7 +10,6 @@ import torch
 from transformers import CLIPTokenizer
 
 from divineimage.config.determinism import apply_global_flags
-from divineimage.engine.cfg_fusion import combine_noise_preds, split_batched_noise_preds
 from divineimage.loader.safetensors_reader import SafetensorsReader
 from divineimage.models.protocol import AttentionConfig, ModelAdapter
 from divineimage.models.sd15.checkpoint import (
@@ -174,6 +173,7 @@ class SD15Native:
         num_steps: int | None = None,
         guidance_scale: float | None = None,
     ) -> torch.Tensor:
+        """Sequential CFG: two UNet passes instead of batched, halving attention VRAM."""
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
         self._scheduler.set_timesteps(steps, self.device)
@@ -188,23 +188,19 @@ class SD15Native:
         )
         current = latents
         for timestep in self._scheduler.timesteps:
-            latent_model_input = torch.cat([current, current], dim=0)
-            latent_model_input = self._scheduler.scale_model_input(
-                latent_model_input, int(timestep)
+            t = int(timestep)
+            latent_input = self._scheduler.scale_model_input(current, t)
+            # Pass 1: unconditional (batch=1)
+            noise_pred_u = runner.run_unet_step(
+                latent_input, timestep=t, encoder_hidden_states=uncond,
             )
-            context = torch.cat([uncond, cond], dim=0)
-            noise_pred = runner.run_unet_step(
-                latent_model_input,
-                timestep=int(timestep),
-                encoder_hidden_states=context,
+            # Pass 2: conditional (batch=1)
+            noise_pred_c = runner.run_unet_step(
+                latent_input, timestep=t, encoder_hidden_states=cond,
             )
-            pred_u, pred_c = split_batched_noise_preds(noise_pred)
-            guided = combine_noise_preds(pred_u, pred_c, scale).unsqueeze(0)
-            current = self._scheduler.step(
-                guided.squeeze(0),
-                int(timestep),
-                current.squeeze(0),
-            ).unsqueeze(0)
+            # CFG: pred = uncond + scale * (cond - uncond)
+            guided = noise_pred_u + scale * (noise_pred_c - noise_pred_u)
+            current = self._scheduler.step(guided.squeeze(0), t, current.squeeze(0)).unsqueeze(0)
         return current.squeeze(0)
 
     def decode(self, latent: torch.Tensor) -> torch.Tensor:
