@@ -17,6 +17,10 @@ wheels/
 references/
 *.f16
 
+# Local model weights (gitignored)
+checkpoints/
+
 # Local secrets (never commit)
 .env
 .env.local
+

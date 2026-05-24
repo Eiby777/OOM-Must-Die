@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import torch
+from dotenv import load_dotenv
 
 from divineimage.config import load_config
 from divineimage.config.run_mode import RunMode
@@ -31,6 +32,7 @@ from divineimage.harness.reference_io import (
     validate_reference_bundle,
 )
 from divineimage.models import get_adapter
+from divineimage.models.sd15_runtime import use_stub_pipeline
 from divineimage.pipelines.text_to_image import TextToImageConfig, TextToImagePipeline
 
 MODEL_CHOICES = ("sd15", "sdxl", "flux")
@@ -144,8 +146,10 @@ def run_pipeline(args: argparse.Namespace) -> torch.Tensor:
     if adapter is None:
         raise RuntimeError(f"cli: unknown model adapter {args.model!r}")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    config = TextToImageConfig(image_h=512, image_w=512)
-    pipeline = TextToImagePipeline(adapter, config=config, device=device)
+    stub = use_stub_pipeline()
+    steps = 4 if stub else 20
+    config = TextToImageConfig(image_h=512, image_w=512, num_steps=steps)
+    pipeline = TextToImagePipeline(adapter, config=config, device=device, use_stub=stub)
     result = pipeline.run(prompt=args.prompt, seed=args.seed)
     return result.image.unsqueeze(0)
 
@@ -176,6 +180,15 @@ def run_generate(args: argparse.Namespace) -> int:
         pass
     image = run_pipeline(args)
     tensor_path = save_final_image_bytes(args.reference, tensor_to_f16_bytes(image))
+    if not use_stub_pipeline():
+        from PIL import Image
+
+        png_path = args.reference / "output.png"
+        args.reference.mkdir(parents=True, exist_ok=True)
+        chw = image.squeeze(0).detach().cpu().float().clamp(0, 1)
+        hwc = (chw.permute(1, 2, 0).numpy() * 255.0).astype("uint8")
+        Image.fromarray(hwc).save(png_path)
+        print(f"generate: wrote {png_path}")
     print(f"generate: wrote {tensor_path}")
     return 0
 
@@ -224,6 +237,7 @@ def run_verify(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> None:
+    load_dotenv()
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "capture-reference":

@@ -13,6 +13,7 @@ from divineimage.engine.cfg_fusion import (
 )
 from divineimage.engine.runner import Engine
 from divineimage.models.protocol import ModelAdapter
+from divineimage.models.sd15_runtime import SD15Runtime, use_stub_pipeline
 from divineimage.profiler.overlap import emit_overlap_record
 from divineimage.profiler.timings import StepTimings, TimingsProfiler
 from divineimage.vae.decoder import decode_tiled
@@ -76,13 +77,16 @@ class TextToImagePipeline:
         *,
         config: TextToImageConfig | None = None,
         device: torch.device | None = None,
+        use_stub: bool | None = None,
     ) -> None:
         self.adapter = adapter
         self.engine = engine or Engine()
         self.config = config or TextToImageConfig()
         self.device = device or self.engine._device  # noqa: SLF001
+        self._use_stub = use_stub if use_stub is not None else use_stub_pipeline()
         self._timings = TimingsProfiler()
         self._text_encoder = TextEncoderState(self.device)
+        self._runtime: SD15Runtime | None = None
 
     def _init_noise(self, seed: int) -> torch.Tensor:
         generator = torch.Generator(device=self.device)
@@ -131,6 +135,26 @@ class TextToImagePipeline:
         return combine_noise_preds(pred_u, pred_c, guidance_scale)
 
     def run(self, *, prompt: str, seed: int) -> TextToImageResult:
+        if not self._use_stub:
+            return self._run_real(prompt=prompt, seed=seed)
+        return self._run_stub(prompt=prompt, seed=seed)
+
+    def _run_real(self, *, prompt: str, seed: int) -> TextToImageResult:
+        if self._runtime is None:
+            self._runtime = SD15Runtime(self.device)
+        image, evicted = self._runtime.generate(
+            prompt=prompt,
+            seed=seed,
+            num_steps=self.config.num_steps,
+            guidance_scale=self.config.guidance_scale,
+        )
+        return TextToImageResult(
+            image=image,
+            latent=torch.zeros(4, self.config.latent_h, self.config.latent_w, dtype=torch.float16),
+            text_encoder_evicted=evicted,
+        )
+
+    def _run_stub(self, *, prompt: str, seed: int) -> TextToImageResult:
         embedding = self._text_encoder.encode(prompt, seed=seed)
         self._text_encoder.evict()
         latent = self._init_noise(seed)
@@ -180,7 +204,10 @@ class TextToImagePipeline:
         )
 
     def run_sequential_cfg_reference(self, *, prompt: str, seed: int) -> torch.Tensor:
-        """Sequential CFG path for tier2 self-consistency checks."""
+        """Sequential CFG path for tier2 self-consistency checks (stub only)."""
+        if not self._use_stub:
+            result = self._run_real(prompt=prompt, seed=seed)
+            return result.image
         embedding = self._text_encoder.encode(prompt, seed=seed)
         self._text_encoder.evict()
         latent = self._init_noise(seed)

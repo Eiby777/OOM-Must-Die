@@ -9,6 +9,11 @@ import pytest
 from divineimage.cli import main
 
 
+@pytest.fixture(autouse=True)
+def _stub_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DIVINEIMAGE_USE_STUB", "1")
+
+
 def _run_cli(argv: list[str]) -> int:
     with pytest.raises(SystemExit) as exc:
         main(argv)
