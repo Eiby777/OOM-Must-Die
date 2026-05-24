@@ -1,4 +1,4 @@
-"""M0+ roofline overlap expectations for A3 validation — FR-18."""
+"""M0+ roofline overlap expectations for A3 validation — FR-18 (SDXL tier-2)."""
 
 from __future__ import annotations
 

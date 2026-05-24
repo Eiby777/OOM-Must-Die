@@ -66,3 +66,11 @@ Composer
 ## Change Log
 
 - 2026-05-23: Story 2.4 implemented — SDXL tier3 cross-ref gate scaffold + CLI native streaming verify path
+
+### Review Findings
+
+- [ ] [Review][Decision] Native SDXL path discards `--prompt` [`src/divineimage/cli.py:480`] — `_run_sdxl_native` deletes prompt; cross-ref verify passes prompt from manifest but output is seed-only. Intentional for Story 2.3 or AC 2.4 gap?
+- [ ] [Review][Decision] Cross-ref gate skipped without vast.ai bundle — AC requires pass when `references/sdxl_vast_24gb/` present; scaffold skip acceptable until capture workflow?
+- [ ] [Review][Patch] Duplicate checkpoint resolution logic [`src/divineimage/models/sdxl/checkpoint.py` + `tests/utils/sdxl_checkpoint.py`] — production and test helpers drift on path handling
+- [x] [Review][Defer] No real SDXL UNet forward — stub `_apply_block` cannot satisfy FR-15 vs vast.ai reference [`src/divineimage/models/sdxl/streaming.py:953`] — deferred, explicit in Story 2.4 dev notes
+- [x] [Review][Defer] Cross-ref test asserts CLI exit code only, not explicit LSB threshold [`tests/tier3/test_bitexact_sdxl_cross_ref.py:1482`] — deferred, CLI verify path handles perceptual assert internally

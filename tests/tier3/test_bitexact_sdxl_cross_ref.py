@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import time
 from pathlib import Path
 
@@ -11,19 +10,12 @@ import pytest
 
 from divineimage.cli import main
 from divineimage.models import get_adapter
+from utils.ad14_gate import assert_core_dirs_unchanged_since_baseline
 from utils.sdxl_checkpoint import sdxl_checkpoint_path
 
-pytestmark = [pytest.mark.gpu, pytest.mark.reference]
+pytestmark = pytest.mark.gpu
 
 REFERENCE_BUNDLE = Path("references/sdxl_vast_24gb")
-AD14_BASE_REF = os.environ.get("DIVINEIMAGE_AD14_BASE_REF", "c032467")
-CORE_DIRS = (
-    "src/divineimage/engine/",
-    "src/divineimage/loader/",
-    "src/divineimage/pipelines/",
-    "src/divineimage/harness/",
-    "src/divineimage/profiler/",
-)
 
 
 def _bundle_ready() -> bool:
@@ -57,6 +49,7 @@ def _run_cli(argv: list[str]) -> int:
     return int(exc.value.code)
 
 
+@pytest.mark.reference
 @pytest.mark.skipif(not _bundle_ready(), reason="reference bundle not present locally")
 def test_bitexact_sdxl_cross_ref() -> None:
     if not _checkpoint_ready():
@@ -86,29 +79,16 @@ def test_sdxl_checkpoint_swap_uses_same_adapter_file() -> None:
 
 
 def test_ad14_core_dirs_unchanged_since_sd15_baseline() -> None:
-    repo_root = Path(__file__).resolve().parents[2]
-    result = subprocess.run(
-        [
-            "git",
-            "diff",
-            "--stat",
-            AD14_BASE_REF,
-            "HEAD",
-            "--",
-            *CORE_DIRS,
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-        cwd=repo_root,
-    )
-    assert result.returncode == 0
-    assert result.stdout.strip() == ""
+    assert_core_dirs_unchanged_since_baseline()
 
 
 def test_sdxl_prod_latency_within_five_x_reference(tmp_path: Path) -> None:
     if not _checkpoint_ready():
         pytest.skip("DIVINEIMAGE_SDXL_CHECKPOINT not set for latency gate")
+    reference_raw = os.environ.get("DIVINEIMAGE_SDXL_REF_WALL_S")
+    if reference_raw is None:
+        pytest.skip("DIVINEIMAGE_SDXL_REF_WALL_S not set for latency gate")
+    reference_s = float(reference_raw)
     bundle = tmp_path / "sdxl-latency-smoke"
     start = time.perf_counter()
     code = _run_cli(
@@ -129,11 +109,9 @@ def test_sdxl_prod_latency_within_five_x_reference(tmp_path: Path) -> None:
     )
     elapsed = time.perf_counter() - start
     assert code == 0
-    reference_s = float(os.environ.get("DIVINEIMAGE_SDXL_REF_WALL_S", "120"))
     assert elapsed <= reference_s * 5.0
 
 
-@pytest.mark.gpu
 def test_sdxl_native_verify_self_ref_roundtrip(tmp_path: Path) -> None:
     if not _checkpoint_ready():
         pytest.skip("DIVINEIMAGE_SDXL_CHECKPOINT not set")

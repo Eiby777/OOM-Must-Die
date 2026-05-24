@@ -29,7 +29,7 @@ development_status:
   epic-1b: done
   1b-1-sd15-native-model-forward: done
   1b-2-pipeline-integration-and-tier1-gate: done
-  epic-2: done
+  epic-2: in-progress
   2-1-sdxl-adapter-contract-tests-red-first: done
   2-2-sdxl-model-adapter: done
   2-3-pinned-offload-path-validation: done

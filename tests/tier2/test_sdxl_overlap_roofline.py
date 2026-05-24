@@ -9,7 +9,7 @@ import pytest
 import torch
 
 from divineimage.models.sdxl import SDXLAdapter, SDXLStreamingRunner
-from divineimage.profiler.roofline import within_roofline_tolerance
+from divineimage.models.sdxl.roofline import within_roofline_tolerance
 from utils.sdxl_checkpoint import write_sdxl_derived_checkpoint
 
 pytestmark = pytest.mark.gpu
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.gpu
 @pytest.fixture(scope="module")
 def derived_checkpoint(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("sdxl_overlap") / "model.safetensors.derived.safetensors"
-    return write_sdxl_derived_checkpoint(path, block_payload_bytes=64 * 1024 * 1024)
+    return write_sdxl_derived_checkpoint(path, block_payload_bytes=8 * 1024 * 1024)
 
 
 @pytest.fixture(scope="module")
@@ -38,7 +38,7 @@ def test_sdxl_overlap_matches_roofline_in_verify_mode(
         derived_checkpoint,
         device,
         streaming=True,
-        num_steps=3,
+        num_steps=20,
     ).run(seed=21)
     assert result.step_profiles
     for profile in result.step_profiles:

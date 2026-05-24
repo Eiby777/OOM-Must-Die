@@ -9,8 +9,9 @@ import torch
 
 from divineimage.config.defaults import V_MAX_MB
 from divineimage.models.sdxl import SDXLAdapter, SDXLStreamingRunner, meets_h2d_floor
-from divineimage.profiler.bandwidth import detect_pcie_ceiling_mbps
 from utils.sdxl_checkpoint import write_sdxl_derived_checkpoint
+
+_PCIE_GEN3_X8_FLOOR_MBPS = 6000.0
 
 pytestmark = pytest.mark.gpu
 
@@ -37,12 +38,12 @@ def test_sdxl_streaming_h2d_meets_pcie_floor(
         streaming=True,
         num_steps=2,
     ).run(seed=11)
-    floor = detect_pcie_ceiling_mbps() * 0.95
+    floor = _PCIE_GEN3_X8_FLOOR_MBPS
     assert result.bandwidth_reports
     assert meets_h2d_floor(result, floor_mbps=floor)
 
 
-def test_sdxl_streaming_peak_vram_within_vmax_every_step(
+def test_sdxl_streaming_peak_vram_within_vmax_each_step(
     derived_checkpoint: Path,
     device: torch.device,
 ) -> None:
@@ -55,4 +56,6 @@ def test_sdxl_streaming_peak_vram_within_vmax_every_step(
         v_max_bytes=v_max,
         num_steps=2,
     ).run(seed=13)
+    assert result.step_peak_vram_bytes
+    assert all(peak <= v_max for peak in result.step_peak_vram_bytes)
     assert result.peak_vram_bytes <= v_max

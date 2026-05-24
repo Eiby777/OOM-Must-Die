@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,11 +20,7 @@ from divineimage.loader.schedule import BlockPlan, ResidencyClass, Schedule
 from divineimage.loader.schedule_builder import build_schedule
 from divineimage.models.protocol import ModelAdapter
 from divineimage.models.sdxl.adapter import MODEL_ID
-from divineimage.profiler.bandwidth import (
-    BandwidthProfiler,
-    BandwidthReport,
-    detect_pcie_ceiling_mbps,
-)
+from divineimage.profiler.bandwidth import BandwidthProfiler, BandwidthReport
 from divineimage.profiler.overlap import emit_overlap_record
 from divineimage.profiler.timings import StepTimings, TimingsProfiler
 
@@ -32,6 +29,7 @@ _DTYPE_BYTES: dict[str, int] = {
     "F16": 2,
     "BF16": 2,
 }
+_PCIE_GEN3_X8_FLOOR_MBPS = 6000.0
 
 
 @dataclass(frozen=True)
@@ -53,6 +51,7 @@ class StreamingRunResult:
     min_h2d_mbps: float
     bandwidth_reports: tuple[BandwidthReport, ...]
     step_profiles: tuple[StepProfile, ...] = ()
+    step_peak_vram_bytes: tuple[int, ...] = ()
 
 
 class SDXLStreamingRunner:
@@ -111,10 +110,12 @@ class SDXLStreamingRunner:
         peak_vram = 0
         reports: list[BandwidthReport] = []
         step_profiles: list[StepProfile] = []
+        step_peaks: list[int] = []
 
         for step in range(self._num_steps):
             step_transfer_ms = 0.0
             step_compute_ms = 0.0
+            step_peak_vram = 0
             for block_id in self._schedule.execution_order:
                 plan = self._plans_by_id[block_id]
                 byte_size = self._block_byte_sizes[block_id]
@@ -127,7 +128,9 @@ class SDXLStreamingRunner:
                         duration_ms=transfer_ms,
                     )
                     reports.append(report)
-                peak_vram = max(peak_vram, self._memory.memory_policy.allocated_bytes)
+                allocated = self._memory.memory_policy.allocated_bytes
+                step_peak_vram = max(step_peak_vram, allocated)
+                peak_vram = max(peak_vram, allocated)
                 latent, compute_ms = _timed_apply_block(
                     latent,
                     block_id,
@@ -135,8 +138,10 @@ class SDXLStreamingRunner:
                     self._streams,
                 )
                 step_compute_ms += compute_ms
-                if self._streaming and plan.residency_class is ResidencyClass.STREAMED:
-                    self._memory.block_pool.release_vram(block_id)
+                if self._streaming and plan.residency_class is not ResidencyClass.RESIDENT:
+                    if block_id in self._memory.block_pool.resident_block_ids():
+                        self._memory.block_pool.release_vram(block_id)
+            step_peaks.append(step_peak_vram)
 
             overlap_pct = emit_overlap_record(
                 step=step,
@@ -170,6 +175,7 @@ class SDXLStreamingRunner:
             min_h2d_mbps=min_h2d,
             bandwidth_reports=tuple(reports),
             step_profiles=tuple(step_profiles),
+            step_peak_vram_bytes=tuple(step_peaks),
         )
 
     def _resolve_weight(
@@ -281,10 +287,15 @@ def _timed_apply_block(
     return updated, start.elapsed_time(end)
 
 
+def _block_bias_scalar(block_id: str) -> float:
+    digest = hashlib.sha256(block_id.encode()).digest()
+    return (int.from_bytes(digest[:4], "big") % 997) / 100000.0
+
+
 def _apply_block(latent: torch.Tensor, block_id: str, weight: torch.Tensor) -> torch.Tensor:
     scale = weight.view(-1)[0].to(dtype=latent.dtype, device=latent.device)
     block_bias = torch.tensor(
-        (hash(block_id) % 997) / 100000.0,
+        _block_bias_scalar(block_id),
         dtype=latent.dtype,
         device=latent.device,
     )
@@ -295,5 +306,5 @@ def meets_h2d_floor(result: StreamingRunResult, *, floor_mbps: float | None = No
     """Return True when sustained H2D meets PCIe Gen3 x8 floor (FR-6 / FR-17)."""
     if not result.bandwidth_reports:
         return False
-    floor = floor_mbps if floor_mbps is not None else detect_pcie_ceiling_mbps() * 0.95
+    floor = floor_mbps if floor_mbps is not None else _PCIE_GEN3_X8_FLOOR_MBPS
     return result.min_h2d_mbps >= floor

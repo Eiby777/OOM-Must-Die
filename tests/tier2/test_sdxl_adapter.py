@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import subprocess
-from pathlib import Path
-
 import pytest
 
 from divineimage.models import get_adapter
 from divineimage.models.protocol import AttentionConfig, ModelAdapter
 from divineimage.models.sdxl import MODEL_ID
 from fixtures.factories import AdapterFixture, load_adapter_fixture
+from utils.ad14_gate import assert_core_dirs_unchanged_since_baseline
 
 
 @pytest.fixture
@@ -59,24 +57,4 @@ def test_get_adapter_sdxl_returns_working_adapter(adapter_fixture: AdapterFixtur
 
 
 def test_ad14_core_dirs_unchanged_before_sdxl_adapter() -> None:
-    repo_root = Path(__file__).resolve().parents[2]
-    result = subprocess.run(
-        [
-            "git",
-            "diff",
-            "--stat",
-            "HEAD",
-            "--",
-            "src/divineimage/engine/",
-            "src/divineimage/loader/",
-            "src/divineimage/pipelines/",
-            "src/divineimage/harness/",
-            "src/divineimage/profiler/",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-        cwd=repo_root,
-    )
-    assert result.returncode == 0
-    assert result.stdout.strip() == ""
+    assert_core_dirs_unchanged_since_baseline()

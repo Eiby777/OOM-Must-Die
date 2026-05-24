@@ -70,3 +70,13 @@ Composer
 ## Change Log
 
 - 2026-05-23: Story 2.3 implemented — SDXL pinned-RAM streaming validation with tier2 self-ref and bandwidth gates
+
+### Review Findings
+
+- [ ] [Review][Decision] Synthetic `_apply_block` forward vs SDXL inference — Story notes defer native UNet; AC 2.3 says "SDXL inference runs with streaming engaged." Is scaffold-level validation acceptable for Epic 2 closure?
+- [ ] [Review][Decision] Full pinned staging at runner init vs on-demand streaming — `_load_pinned_staging` loads every block into pinned RAM upfront; validates timed H2D of pre-staged blobs, not memory-pressure streaming
+- [ ] [Review][Patch] PAGED residency blocks never released [`src/divineimage/models/sdxl/streaming.py:138`] — release guard only checks `ResidencyClass.STREAMED`; PAGED blocks leak VRAM budget
+- [ ] [Review][Patch] `hash(block_id)` is process-salted, not cross-process stable [`src/divineimage/models/sdxl/streaming.py:287`] — breaks bit-exact claims unless PYTHONHASHSEED fixed; use stable hash
+- [ ] [Review][Patch] H2D floor below literal 6 GB/s AC [`tests/tier2/test_sdxl_pinned_offload.py:1305`] — `6300 * 0.95 = 5985 MB/s` (~5.84 GiB/s); AC requires ≥ 6 GB/s
+- [ ] [Review][Patch] Peak VRAM test name says "every step" but asserts end-of-run only [`tests/tier2/test_sdxl_pinned_offload.py:1310`] — runner tracks block-pool accounting max, not per-step CUDA HWM
+- [x] [Review][Defer] Self-reference compares two synthetic runner modes, not real GPU inference [`tests/tier2/test_self_reference_sdxl.py`] — deferred, pre-existing scaffold limitation per story dev notes

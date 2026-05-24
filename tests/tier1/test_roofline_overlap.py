@@ -1,7 +1,7 @@
 """Story 2.5 tier1 gate: M0+ roofline overlap helper."""
 
+from divineimage.models.sdxl.roofline import expected_overlap_pct, within_roofline_tolerance
 from divineimage.profiler.overlap import compute_overlap_pct
-from divineimage.profiler.roofline import expected_overlap_pct, within_roofline_tolerance
 
 
 def test_expected_overlap_matches_compute_formula() -> None:

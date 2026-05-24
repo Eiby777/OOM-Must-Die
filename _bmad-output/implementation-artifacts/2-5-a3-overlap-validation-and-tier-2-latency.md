@@ -70,3 +70,13 @@ Composer
 ## Change Log
 
 - 2026-05-23: Story 2.5 implemented — A3 overlap roofline validation + tier-2 latency gate; Epic 2 closed
+
+### Review Findings
+
+- [ ] [Review][Decision] AD-14 violated — `profiler/roofline.py` added under frozen core tree [`src/divineimage/profiler/roofline.py`] — tier2/tier3 AD-14 gates now fail at HEAD. Move to `models/sdxl/` or amend AD-14 scope for Epic 2 profiler extensions?
+- [ ] [Review][Decision] Epic 2 done signal vs planning spec — Story 2.5 dev notes redefine done as "scaffold + gates (native forward deferred)" but `epics.md` requires tier3 SDXL Bit-Exact. Accept narrowed scope?
+- [ ] [Review][Decision] Overlap validation is formulaic, not measured concurrency — transfer/compute run sequentially; `within_roofline_tolerance` recomputes expected from same timings. Accept as A3 scaffold or require real stream overlap?
+- [ ] [Review][Patch] Sprint status inconsistent — `epic-2: done` while `2-5: review`; `last_updated` regressed to 2026-05-23 [`sprint-status.yaml:6-37`]
+- [ ] [Review][Patch] Overlap tier2 test uses `num_steps=3`, not prod step count [`tests/tier2/test_sdxl_overlap_roofline.py:1220`] — AC 2.5 says "full SDXL generation in verify mode"
+- [ ] [Review][Patch] Latency gate uses env default 120s × 5, not captured reference wall-clock [`tests/tier3/test_bitexact_sdxl_cross_ref.py:1536`] — wire to actual vast.ai reference timing or document as placeholder
+- [x] [Review][Defer] A3 overlap does not measure concurrent H2D/compute on separate CUDA streams [`src/divineimage/models/sdxl/streaming.py:784-833`] — deferred, scaffold validates roofline formula not hardware overlap

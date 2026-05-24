@@ -74,3 +74,8 @@ Composer
 
 - 2026-05-23: Story 2.1 implemented — SDXL adapter contract red-first tier2 tests, fixture table, AD-14 core freeze gate
 - 2026-05-23: Story 2.1 marked done — red gate in place for Story 2.2 adapter implementation
+
+### Review Findings
+
+- [ ] [Review][Patch] AD-14 gate compares working tree to HEAD, not Epic 1B baseline [`tests/tier2/test_sdxl_adapter.py:152`] — gate passes at Story 2.1 boundary but fails once Story 2.5 adds `profiler/roofline.py`; should diff against `c032467` like tier3 AD-14 test
+- [ ] [Review][Patch] `load_adapter_fixture` missing-key validation [`tests/fixtures/factories.py:1052`] — absent YAML fields raise raw KeyError instead of actionable fixture errors

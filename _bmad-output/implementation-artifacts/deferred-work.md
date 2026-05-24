@@ -73,3 +73,10 @@
 - `verify` soft-skips (exit 0) when bundle or files missing — intentional for fresh clones / Meta-3 [src/divineimage/cli.py:139]
 - `final_image.f16` is deterministic hash bytes, not a real inference tensor — M0+ placeholder per dev notes [src/divineimage/harness/reference_io.py:29]
 - Solo-CI hook runs full tier1+tier2 (~3 min with GPU) on every commit [/.pre-commit-config.yaml:13]
+
+## Deferred from: code review of Epic 2 stories 2.1–2.5 (2026-05-24)
+
+- Self-reference compares two synthetic runner modes, not real GPU inference [tests/tier2/test_self_reference_sdxl.py] — scaffold limitation per Story 2.3 dev notes
+- No real SDXL UNet forward — stub `_apply_block` cannot satisfy FR-15 vs vast.ai reference [src/divineimage/models/sdxl/streaming.py:953] — explicit deferral in Story 2.4 dev notes
+- Cross-ref test asserts CLI exit code only, not explicit LSB threshold [tests/tier3/test_bitexact_sdxl_cross_ref.py:1482] — CLI verify path handles perceptual assert internally
+- A3 overlap does not measure concurrent H2D/compute on separate CUDA streams [src/divineimage/models/sdxl/streaming.py:784-833] — scaffold validates roofline formula not hardware overlap
