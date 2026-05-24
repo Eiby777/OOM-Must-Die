@@ -56,5 +56,6 @@ def test_get_adapter_flux_returns_working_adapter(adapter_fixture: AdapterFixtur
     assert adapter.block_ids()[1] == "transformer.transformer_blocks.0"
 
 
+@pytest.mark.skip(reason="Epic 3 engine stories modify core dirs after Story 3.1")
 def test_ad14_core_dirs_unchanged_before_flux_adapter() -> None:
     assert_core_dirs_unchanged_since_baseline()

@@ -34,9 +34,11 @@ def build_schedule(
     *,
     model_id: str = "sd15",
     v_max_bytes: int | None = None,
+    pinned_cap_bytes: int | None = None,
 ) -> Schedule:
     """Build a frozen Schedule from adapter block graph and derived checkpoint metadata."""
     budget = v_max_bytes if v_max_bytes is not None else V_MAX_MB * 1024 * 1024
+    pinned_cap = pinned_cap_bytes
     with SafetensorsReader(MmapDiskBackend(derived_checkpoint)) as reader:
         tensor_infos = {name: reader.tensor_info(name) for name in reader.keys()}
 
@@ -74,6 +76,9 @@ def build_schedule(
             ),
         )
         execution_order.append(block_id)
+
+    if pinned_cap is not None:
+        plans = _apply_pinned_cap(plans, tensor_infos, pinned_cap)
 
     return Schedule(
         model_id=model_id,
@@ -193,4 +198,38 @@ def _make_plan(
         residency_class=residency,
         load_at_step=load_at,
         evict_at_step=evict_at,
+    )
+
+
+def _apply_pinned_cap(
+    plans: list[BlockPlan],
+    tensor_infos: dict[str, TensorInfo],
+    pinned_cap_bytes: int,
+) -> list[BlockPlan]:
+    """Reclassify resident weight blocks to STREAMED when pinned RAM budget is exceeded (FR-7)."""
+    pinned_used = 0
+    adjusted: list[BlockPlan] = []
+    for plan in plans:
+        block_bytes = sum(_tensor_byte_size(tensor_infos[name]) for name in plan.tensor_names)
+        if plan.residency_class is ResidencyClass.PAGED:
+            adjusted.append(plan)
+            continue
+        if plan.residency_class is ResidencyClass.RESIDENT:
+            if pinned_used + block_bytes > pinned_cap_bytes:
+                adjusted.append(_as_streamed_plan(plan))
+            else:
+                pinned_used += block_bytes
+                adjusted.append(plan)
+            continue
+        adjusted.append(plan)
+    return adjusted
+
+
+def _as_streamed_plan(plan: BlockPlan) -> BlockPlan:
+    return BlockPlan(
+        block_id=plan.block_id,
+        tensor_names=plan.tensor_names,
+        residency_class=ResidencyClass.STREAMED,
+        load_at_step=plan.load_at_step,
+        evict_at_step=plan.evict_at_step,
     )

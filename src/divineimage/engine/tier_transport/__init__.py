@@ -6,7 +6,7 @@ from divineimage.config.defaults import TIER_DISK, TIER_PINNED, TIER_VRAM
 from divineimage.engine.block import Block, Residency
 from divineimage.engine.streams.stream_pool import StreamPool
 from divineimage.engine.tier_transport import pinned_disk, vram_disk, vram_pinned
-from divineimage.engine.tier_transport.types import TransferBuffers, TransferRequest
+from divineimage.engine.tier_transport.types import DiskSlice, TransferBuffers, TransferRequest
 
 _TIER_TO_RESIDENCY = {
     TIER_VRAM: Residency.VRAM,
@@ -23,6 +23,7 @@ class TierTransport:
         self._handlers = {
             (TIER_VRAM, TIER_PINNED): vram_pinned.transfer,
             (TIER_PINNED, TIER_VRAM): vram_pinned.transfer,
+            (TIER_DISK, TIER_PINNED): pinned_disk.transfer,
             (TIER_PINNED, TIER_DISK): pinned_disk.transfer,
             (TIER_VRAM, TIER_DISK): vram_disk.transfer,
         }
@@ -53,6 +54,7 @@ class TierTransport:
 
 
 __all__ = [
+    "DiskSlice",
     "TierTransport",
     "TransferBuffers",
     "TransferRequest",
