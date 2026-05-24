@@ -1,4 +1,4 @@
-"""Native SD 1.5 inference orchestrator — CLIP, UNet, DDIM, VAE."""
+"""Native SD 1.5 inference orchestrator — CLIP, streaming UNet, DDIM, VAE."""
 
 from __future__ import annotations
 
@@ -10,10 +10,7 @@ import torch
 from transformers import CLIPTokenizer
 
 from divineimage.config.determinism import apply_global_flags
-from divineimage.engine.cfg_fusion import (
-    combine_noise_preds,
-    split_batched_noise_preds,
-)
+from divineimage.engine.cfg_fusion import combine_noise_preds, split_batched_noise_preds
 from divineimage.loader.safetensors_reader import SafetensorsReader
 from divineimage.models.protocol import AttentionConfig, ModelAdapter
 from divineimage.models.sd15.checkpoint import (
@@ -23,7 +20,7 @@ from divineimage.models.sd15.checkpoint import (
 )
 from divineimage.models.sd15.clip import CLIPTextModel
 from divineimage.models.sd15.scheduler import DDIMScheduler
-from divineimage.models.sd15.unet import SD15UNet
+from divineimage.models.sd15.streaming import SD15StreamingRunner
 from divineimage.models.sd15.vae import SD15VAEDecoder, decode_latent
 from divineimage.models.sd15.weights import load_state_dict
 
@@ -87,7 +84,7 @@ def _load_decoder_state(
 
 
 class SD15Native:
-    """Load SD 1.5 from safetensors and run native forward on CUDA."""
+    """Load SD 1.5 from safetensors and run native forward on CUDA via streaming runner."""
 
     def __init__(
         self,
@@ -108,22 +105,15 @@ class SD15Native:
         self.checkpoint_path = resolved
         paths = resolve_checkpoint_paths(resolved)
         self._paths = paths
+        self._derived_unet = paths.derived_unet
         self._tokenizer = CLIPTokenizer.from_pretrained(str(paths.tokenizer_dir))
         self._text_encoder = self._load_text_encoder(paths)
-        self._unet = self._load_unet(paths)
         self._vae = self._load_vae(paths)
         self._scheduler = DDIMScheduler()
 
     def _load_text_encoder(self, paths) -> CLIPTextModel:
         model = CLIPTextModel()
         with open_component_reader(paths.text_encoder) as reader:
-            _load_module_state(model, reader, device=self.device)
-        model.eval()
-        return model.half()
-
-    def _load_unet(self, paths) -> SD15UNet:
-        model = SD15UNet()
-        with open_component_reader(paths.unet) as reader:
             _load_module_state(model, reader, device=self.device)
         model.eval()
         return model.half()
@@ -187,24 +177,35 @@ class SD15Native:
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
         self._scheduler.set_timesteps(steps, self.device)
-        context = torch.cat([uncond, cond], dim=0)
-
+        runner = SD15StreamingRunner(
+            self.adapter,
+            self._derived_unet,
+            self.device,
+            streaming=True,
+            latent_shape=tuple(latents.shape[-3:]),
+            num_steps=steps,
+            native_forward=True,
+        )
+        current = latents
         for timestep in self._scheduler.timesteps:
-            latent_model_input = torch.cat([latents, latents], dim=0)
+            latent_model_input = torch.cat([current, current], dim=0)
             latent_model_input = self._scheduler.scale_model_input(
                 latent_model_input, int(timestep)
             )
-            with torch.inference_mode():
-                noise_pred = self._unet(
-                    latent_model_input,
-                    timestep,
-                    encoder_hidden_states=context,
-                )
+            context = torch.cat([uncond, cond], dim=0)
+            noise_pred = runner.run_unet_step(
+                latent_model_input,
+                timestep=int(timestep),
+                encoder_hidden_states=context,
+            )
             pred_u, pred_c = split_batched_noise_preds(noise_pred)
             guided = combine_noise_preds(pred_u, pred_c, scale).unsqueeze(0)
-            latents = self._scheduler.step(guided.squeeze(0), int(timestep), latents.squeeze(0))
-            latents = latents.unsqueeze(0)
-        return latents.squeeze(0)
+            current = self._scheduler.step(
+                guided.squeeze(0),
+                int(timestep),
+                current.squeeze(0),
+            ).unsqueeze(0)
+        return current.squeeze(0)
 
     def decode(self, latent: torch.Tensor) -> torch.Tensor:
         return decode_latent(self._vae, latent)

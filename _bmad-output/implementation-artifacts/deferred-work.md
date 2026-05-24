@@ -121,11 +121,14 @@ Per product decision: tier3 **model tests** (cross-ref, latency, full UJ-2 Bit-E
 - **Flux JTBD-3 checkpoint swap** — `tests/tier3/test_flux_checkpoint_swap.py`; stub self-ref with two `--checkpoint` paths; native alt-checkpoint deferred to Epic 3B
 - **Epic 3 infrastructure** — Flux adapter, FR-9 paging, FR-7 disk fallback, tier3 gate harness (3.1–3.7)
 
+## Resolved in Epic 3B (2026-05-24)
+
+- **SD 1.5 Engine bypass** — `SD15StreamingRunner` + block executor; `SD15Native.denoise()` uses Engine spine with AD-10 derived checkpoint (Stories 3B-1, 3B-2)
+
 ## Deferred to Epic 3B — engine parity for all models (2026-05-24)
 
 See `epic-3b-engine-parity-proposal.md`.
 
-- **SD 1.5 Engine bypass** — `SD15Native` monolith; Tier-1 never validated M1 spine in prod
 - **Flux native prod** — `--model flux --mode=prod` raises; stub verify only
 - **Unified pipeline** — `_stub_forward` / stub policy still central to CI; prod paths inconsistent across tiers
 - **vast.ai tier3 execution** — cross-ref/latency gates wired, skip without bundle + native forward

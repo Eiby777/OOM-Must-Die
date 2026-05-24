@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from divineimage.loader.safetensors_reader import SafetensorsReader
+from divineimage.loader.safetensors_reader import SafetensorsReader, TensorInfo
 
 _DTYPE_TO_TORCH: dict[str, torch.dtype] = {
     "F64": torch.float64,
@@ -61,4 +61,46 @@ def load_state_dict(
             continue
         out_key = key[len(prefix) :] if prefix else key
         state[out_key] = load_tensor(reader, key, device=device, dtype=dtype)
+    return state
+
+
+def dtype_bytes(dtype: str) -> int:
+    mapping = {"F32": 4, "F16": 2, "BF16": 2, "F64": 8, "I64": 8, "I32": 4}
+    size = mapping.get(dtype)
+    if size is None:
+        raise ValueError(f"sd15/weights: unsupported dtype {dtype!r}")
+    return size
+
+
+def tensor_nbytes(info: TensorInfo) -> int:
+    count = 1
+    for dim in info.shape:
+        count *= dim
+    return count * dtype_bytes(info.dtype)
+
+
+def load_state_from_bytes(
+    payload: torch.Tensor,
+    tensor_names: tuple[str, ...],
+    tensor_infos: dict[str, TensorInfo],
+    *,
+    device: torch.device,
+    dtype: torch.dtype = torch.float16,
+    key_prefix: str = "",
+) -> dict[str, torch.Tensor]:
+    """Deserialize concatenated block payload into a state dict."""
+    raw = payload.detach().cpu().numpy().tobytes()
+    offset = 0
+    state: dict[str, torch.Tensor] = {}
+    for name in tensor_names:
+        info = tensor_infos[name]
+        nbytes = tensor_nbytes(info)
+        chunk = raw[offset : offset + nbytes]
+        if len(chunk) != nbytes:
+            raise ValueError(f"sd15/weights: truncated payload for {name!r}")
+        torch_dtype = _DTYPE_TO_TORCH[info.dtype]
+        tensor = torch.frombuffer(bytearray(chunk), dtype=torch_dtype).reshape(info.shape)
+        out_key = name[len(key_prefix) :] if key_prefix and name.startswith(key_prefix) else name
+        state[out_key] = tensor.to(device=device, dtype=dtype)
+        offset += nbytes
     return state

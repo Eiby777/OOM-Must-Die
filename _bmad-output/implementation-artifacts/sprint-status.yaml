@@ -49,9 +49,9 @@ development_status:
   3-6-a4-latency-gate-and-trip-wires: done
   3-7-second-checkpoint-swap-proof-jtbd-3: done
   epic-3-retrospective: optional
-  epic-3b: backlog
-  3b-1-sd15-block-executor-and-streaming-runner: backlog
-  3b-2-sd15-pipeline-retire-native-monolith: backlog
+  epic-3b: in-progress
+  3b-1-sd15-block-executor-and-streaming-runner: done
+  3b-2-sd15-pipeline-retire-native-monolith: done
   3b-3-flux-native-forward-through-engine-spine: backlog
   3b-4-unified-pipeline-facade-stub-quarantine: backlog
   3b-5-epic-3b-gate-full-matrix-self-ref-ad14: backlog
