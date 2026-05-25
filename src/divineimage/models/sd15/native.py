@@ -148,16 +148,19 @@ class SD15Native:
         num_steps: int | None = None,
         guidance_scale: float | None = None,
         use_strips: bool = False,
+        sequential_cfg: bool = False,
         max_vram_mb: int | None = None,
         page_activations: bool = False,
         exact_vram_plan: ExactVRAMPlan | None = None,
         progress: StepProgress | None = None,
     ) -> torch.Tensor:
-        """CFG denoising (batch=2 when use_strips=False), optionally via overlapping strips.
+        """CFG denoising (batch=2 by default), optionally sequential or via strips.
 
         When use_strips=True, the latent is processed in vertical strips
         to cap peak VRAM.  Pass max_vram_mb to auto-compute strip window
         size from a VRAM budget (otherwise defaults to window=64).
+
+        sequential_cfg=True runs uncond then cond as separate forwards (batch=1).
         """
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
@@ -211,6 +214,22 @@ class SD15Native:
                         latent_input, timestep=t, encoder_hidden_states=cond,
                     )
                     guided = noise_pred_u + scale * (noise_pred_c - noise_pred_u)
+                elif sequential_cfg:
+                    latent_input = scheduler.scale_model_input(current, t)
+                    noise_pred_u = runner.run_unet_step(
+                        latent_input,
+                        timestep=t,
+                        encoder_hidden_states=uncond,
+                    )
+                    gc.collect()
+                    torch.cuda.synchronize()
+                    torch.cuda.empty_cache()
+                    noise_pred_c = runner.run_unet_step(
+                        latent_input,
+                        timestep=t,
+                        encoder_hidden_states=cond,
+                    )
+                    guided = combine_noise_preds(noise_pred_u, noise_pred_c, scale)
                 else:
                     batched_latent = torch.cat([current, current], dim=0)
                     batched_latent = scheduler.scale_model_input(batched_latent, t)
@@ -244,6 +263,7 @@ class SD15Native:
         num_steps: int | None = None,
         guidance_scale: float | None = None,
         use_strips: bool = False,
+        sequential_cfg: bool = False,
         max_vram_mb: int | None = None,
         page_activations: bool = False,
         exact_vram_plan: ExactVRAMPlan | None = None,
@@ -266,6 +286,7 @@ class SD15Native:
             num_steps=num_steps,
             guidance_scale=guidance_scale,
             use_strips=use_strips,
+            sequential_cfg=sequential_cfg,
             max_vram_mb=max_vram_mb,
             page_activations=page_activations,
             exact_vram_plan=exact_vram_plan,

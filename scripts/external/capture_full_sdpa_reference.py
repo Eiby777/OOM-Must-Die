@@ -64,6 +64,12 @@ def main() -> None:
         default=None,
         help="SD 1.5 diffusers directory (else DIVINEIMAGE_SD15_CHECKPOINT)",
     )
+    parser.add_argument(
+        "--sequential-cfg",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Run uncond then cond separately (default: on; needed for 1024 on 24 GB)",
+    )
     args = parser.parse_args()
 
     repo_root = Path(
@@ -100,6 +106,7 @@ def main() -> None:
         seed=args.seed,
         num_steps=args.steps,
         page_activations=False,
+        sequential_cfg=args.sequential_cfg,
         progress=StepProgress(label="external-full-sdpa"),
     )
     elapsed = time.perf_counter() - start
@@ -116,6 +123,7 @@ def main() -> None:
         "artifact_version": 1,
         "role": "external_full_sdpa_reference",
         "attention_mode": "full_pytorch_math_sdpa",
+        "cfg_mode": "sequential" if args.sequential_cfg else "batched",
         "attention_query_chunk_env": os.environ.get("DIVINEIMAGE_ATTENTION_QUERY_CHUNK"),
         "page_activations": False,
         "prompt": args.prompt,
@@ -157,6 +165,7 @@ def main() -> None:
         [
             "machine_role=external_full_sdpa_reference",
             f"attention_mode=full_pytorch_math_sdpa",
+            f"cfg_mode={'sequential' if args.sequential_cfg else 'batched'}",
             f"attention_query_chunk_env={os.environ.get('DIVINEIMAGE_ATTENTION_QUERY_CHUNK')}",
             f"gpu_name={stack['gpu_name']}",
             "",

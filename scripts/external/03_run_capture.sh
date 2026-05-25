@@ -72,6 +72,7 @@ run_capture() {
     --height "${HEIGHT}" \
     --seed "${SEED}" \
     --prompt "${PROMPT}" \
+    --sequential-cfg \
     --output-dir "${out_dir}" \
     2>&1 | tee "${log_path}"
   run_in_venv "${REPO_ROOT}" "${SCRIPT_DIR}/validate_capture_output.py" \
