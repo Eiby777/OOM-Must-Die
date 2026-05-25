@@ -135,6 +135,28 @@ def test_cli_parser_accepts_ad11_flags() -> None:
     assert args.reference == Path("references/sd15_vast_24gb")
 
 
+def test_cli_parser_accepts_strips_flags() -> None:
+    parser = build_parser()
+    args = parser.parse_args(
+        [
+            "generate",
+            "--model",
+            "sd15",
+            "--prompt",
+            "hello",
+            "--seed",
+            "7",
+            "--reference",
+            "out/bundle",
+            "--strips",
+            "--max-vram-mb",
+            "2048",
+        ],
+    )
+    assert args.strips is True
+    assert args.max_vram_mb == 2048
+
+
 def test_capture_reference_writes_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DIVINEIMAGE_CHECKPOINT_HASH", "checkpoint-sha")
     bundle_dir = tmp_path / "sd15_vast_24gb"

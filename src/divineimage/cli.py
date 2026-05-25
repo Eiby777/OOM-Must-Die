@@ -74,6 +74,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Local SD 1.5 diffusers checkpoint directory",
     )
+    flag_parser.add_argument(
+        "--strips",
+        action="store_true",
+        help="SD 1.5: low-VRAM overlapping-strip UNet inference",
+    )
+    flag_parser.add_argument(
+        "--max-vram-mb",
+        type=int,
+        default=None,
+        metavar="MB",
+        help="SD 1.5: VRAM budget for strip auto-tuning (implies --strips)",
+    )
 
     subparsers.add_parser(
         "capture-reference",
@@ -215,6 +227,28 @@ def _require_native(args: argparse.Namespace) -> bool:
     return args.mode == "prod"
 
 
+def _resolve_sd15_strips(args: argparse.Namespace) -> tuple[bool, int | None]:
+    """Return (use_strips, max_vram_mb) from CLI flags."""
+    use_strips = bool(args.strips or args.max_vram_mb is not None)
+    max_vram_mb = args.max_vram_mb
+    if max_vram_mb is not None and max_vram_mb <= 0:
+        raise RuntimeError(f"cli: --max-vram-mb must be positive, got {max_vram_mb}")
+    return use_strips, max_vram_mb
+
+
+def _validate_strips_flags(args: argparse.Namespace, *, stub: bool) -> None:
+    use_strips, _ = _resolve_sd15_strips(args)
+    if not use_strips:
+        return
+    if args.model != "sd15":
+        raise RuntimeError("cli: --strips and --max-vram-mb are only supported for sd15")
+    if stub:
+        raise RuntimeError(
+            "cli: --strips requires native sd15 inference; "
+            "unset DIVINEIMAGE_USE_STUB and set DIVINEIMAGE_SD15_CHECKPOINT",
+        )
+
+
 def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
     apply_checkpoint(args)
     adapter = get_adapter(args.model)
@@ -222,6 +256,9 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
         raise RuntimeError(f"cli: unknown model adapter {args.model!r}")
     require_native = _require_native(args)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    use_strips, max_vram_mb = _resolve_sd15_strips(args)
+    if use_strips and args.model != "sd15":
+        raise RuntimeError("cli: --strips and --max-vram-mb are only supported for sd15")
     steps = 4
     if args.model == "sdxl":
         stub = _resolve_sdxl_stub(None, require_native=require_native)
@@ -277,7 +314,14 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
 
     stub = resolve_use_stub(None, require_native=require_native)
     steps = 4 if stub else 20
-    config = TextToImageConfig(image_h=512, image_w=512, num_steps=steps)
+    _validate_strips_flags(args, stub=stub)
+    config = TextToImageConfig(
+        image_h=512,
+        image_w=512,
+        num_steps=steps,
+        use_strips=use_strips,
+        max_vram_mb=max_vram_mb,
+    )
     if args.model == "sd15" and not stub and not torch.cuda.is_available():
         raise RuntimeError("cli: sd15 native inference requires CUDA")
     pipeline = TextToImagePipeline(
@@ -324,6 +368,9 @@ def run_generate(args: argparse.Namespace) -> int:
         hwc = (chw.permute(1, 2, 0).numpy() * 255.0).astype("uint8")
         Image.fromarray(hwc).save(png_path)
         print(f"generate: wrote {png_path}")
+        if args.model == "sd15" and (args.strips or args.max_vram_mb is not None):
+            budget = f", max_vram_mb={args.max_vram_mb}" if args.max_vram_mb else ""
+            print(f"generate: sd15 strips mode{budget}", file=sys.stderr)
     print(f"generate: wrote {tensor_path}")
     return 0
 

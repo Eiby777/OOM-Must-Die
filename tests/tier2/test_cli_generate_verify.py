@@ -41,6 +41,44 @@ def test_generate_writes_f16_stub(tmp_path: Path) -> None:
     assert not (bundle / "output.png").is_file()
 
 
+def test_prod_mode_rejects_strips_with_stub(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="--strips requires native sd15"):
+        _run_cli(
+            [
+                "generate",
+                "--model",
+                "sd15",
+                "--prompt",
+                "cli-smoke",
+                "--seed",
+                "42",
+                "--reference",
+                str(bundle),
+                "--strips",
+            ],
+        )
+
+
+def test_strips_rejected_for_sdxl(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="only supported for sd15"):
+        _run_cli(
+            [
+                "generate",
+                "--model",
+                "sdxl",
+                "--prompt",
+                "cli-smoke",
+                "--seed",
+                "42",
+                "--reference",
+                str(bundle),
+                "--strips",
+            ],
+        )
+
+
 def test_prod_mode_rejects_explicit_stub(tmp_path: Path) -> None:
     bundle = tmp_path / "out"
     with pytest.raises(RuntimeError, match="--mode=prod"):
