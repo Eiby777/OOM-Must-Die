@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -25,19 +27,26 @@ def get_timestep_embedding(
     embedding_dim: int,
     flip_sin_to_cos: bool = True,
     downscale_freq_shift: float = 0.0,
+    scale: float = 1.0,
+    max_period: int = 10000,
 ) -> torch.Tensor:
-    half = embedding_dim // 2
-    exponent = -torch.log(torch.tensor(10000.0, device=timesteps.device)) * torch.arange(
+    """Sinusoidal timestep embeddings — matches diffusers ``get_timestep_embedding``."""
+    if timesteps.ndim != 1:
+        timesteps = timesteps.reshape(-1)
+    half_dim = embedding_dim // 2
+    exponent = -math.log(max_period) * torch.arange(
         start=0,
-        end=half,
+        end=half_dim,
         dtype=torch.float32,
         device=timesteps.device,
     )
-    exponent = exponent / (half - downscale_freq_shift)
-    emb = timesteps.float()[:, None] * exponent[None, :]
+    exponent = exponent / (half_dim - downscale_freq_shift)
+    emb = torch.exp(exponent)
+    emb = timesteps.float()[:, None] * emb[None, :]
+    emb = scale * emb
     emb = torch.cat([torch.sin(emb), torch.cos(emb)], dim=-1)
     if flip_sin_to_cos:
-        emb = torch.cat([emb[:, half:], emb[:, :half]], dim=-1)
+        emb = torch.cat([emb[:, half_dim:], emb[:, :half_dim]], dim=-1)
     if embedding_dim % 2 == 1:
         emb = F.pad(emb, (0, 1))
     return emb

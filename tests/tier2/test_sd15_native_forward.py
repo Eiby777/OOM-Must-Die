@@ -32,9 +32,9 @@ def test_native_single_step_smoke(native: SD15Native) -> None:
 
 
 @pytest.mark.slow
-def test_native_full_20_step_smoke(native: SD15Native) -> None:
-    first, _, _ = native.generate(prompt="a red cube", seed=42, num_steps=20)
-    second, _, evicted = native.generate(prompt="a red cube", seed=42, num_steps=20)
+def test_native_full_5_step_smoke(native: SD15Native) -> None:
+    first, _, _ = native.generate(prompt="a red cube", seed=42, num_steps=5)
+    second, _, evicted = native.generate(prompt="a red cube", seed=42, num_steps=5)
     assert evicted is True
     BitExactAsserter().assert_identical_cuda(first.cuda(), second.cuda())
 

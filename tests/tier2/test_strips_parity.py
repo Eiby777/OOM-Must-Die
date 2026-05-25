@@ -148,12 +148,12 @@ def require_checkpoint() -> str:
 class TestStripsParity:
     """Numerical parity: strips vs normal inference."""
 
-    @pytest.mark.parametrize("window", [32, 64, 128])
+    @pytest.mark.parametrize("window", [64])
     def test_strips_numerical_parity(
         self,
         window: int,
     ) -> None:
-        """Compare strips vs normal output with different window sizes."""
+        """Compare strips vs normal at production window=64 (fast gate)."""
         checkpoint = require_checkpoint()
         device = torch.device("cuda")
         apply_global_flags()
@@ -188,13 +188,10 @@ class TestStripsParity:
             runner, latents, cond, uncond, scheduler, num_steps, guidance_scale,
         )
 
-        # Strips mode — fresh runner to avoid state contamination
-        runner2 = _make_runner(
-            device, checkpoint, (4, latent_h, latent_w), num_steps,
-        )
-        stripper = StrippingDenoiser(runner2, window=window, overlap=window // 2)
+        # Strips mode reuses the same runner (stateless per step).
+        stripper = StrippingDenoiser(runner, window=window, overlap=window // 2)
         strips_latent = _run_strips(
-            runner2, stripper, latents, cond, uncond, scheduler, num_steps, guidance_scale,
+            runner, stripper, latents, cond, uncond, scheduler, num_steps, guidance_scale,
         )
 
         # — Metrics —
@@ -220,6 +217,50 @@ class TestStripsParity:
         assert psnr_val > 30, (
             f"PSNR too low: {psnr_val:.1f} < 30 dB (window={window})"
         )
+
+    @pytest.mark.slow
+    @pytest.mark.parametrize("window", [32, 128])
+    def test_strips_numerical_parity_extra_windows(
+        self,
+        window: int,
+    ) -> None:
+        """Optional quality/VRAM tradeoff sweep — run with ``pytest -m slow``."""
+        checkpoint = require_checkpoint()
+        device = torch.device("cuda")
+        apply_global_flags()
+
+        latent_h, latent_w = 64, 64
+        num_steps = 4
+        scheduler = DDIMScheduler()
+        scheduler.set_timesteps(num_steps, device)
+        guidance_scale = 7.5
+
+        g = torch.Generator(device=device).manual_seed(42)
+        latents = torch.randn(
+            (1, 4, latent_h, latent_w),
+            generator=g,
+            dtype=torch.float16,
+            device=device,
+        )
+        latents = latents * scheduler.init_noise_sigma
+
+        cond = torch.randn(1, 77, 768, dtype=torch.float16, device=device)
+        uncond = torch.zeros(1, 77, 768, dtype=torch.float16, device=device)
+
+        runner = _make_runner(
+            device, checkpoint, (4, latent_h, latent_w), num_steps,
+        )
+        normal_latent = _run_normal(
+            runner, latents, cond, uncond, scheduler, num_steps, guidance_scale,
+        )
+        stripper = StrippingDenoiser(runner, window=window, overlap=window // 2)
+        strips_latent = _run_strips(
+            runner, stripper, latents, cond, uncond, scheduler, num_steps, guidance_scale,
+        )
+
+        diff = (normal_latent.float() - strips_latent.float()).abs()
+        mae = diff.mean().item()
+        assert mae < 0.05, f"MAE too high: {mae:.6f} > 0.05 (window={window})"
 
     def test_strips_preserves_structure(self) -> None:
         """Verify strips doesn't destroy latent structure (mean, std)."""

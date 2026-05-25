@@ -96,6 +96,7 @@ class UpDecoderBlock2D(nn.Module):
 class SD15VAEDecoder(nn.Module):
     def __init__(self) -> None:
         super().__init__()
+        self.post_quant_conv = nn.Conv2d(4, 4, 1)
         self.decoder = nn.Module()
         self.decoder.conv_in = nn.Conv2d(4, 512, 3, padding=1)
         self.decoder.mid_block = VAEMidBlock2D(512)
@@ -112,13 +113,42 @@ class SD15VAEDecoder(nn.Module):
         self.decoder.conv_out = nn.Conv2d(128, 3, 3, padding=1)
 
     def forward(self, latent: torch.Tensor) -> torch.Tensor:
-        hidden_states = self.decoder.conv_in(latent)
+        hidden_states = self.post_quant_conv(latent)
+        hidden_states = self.decoder.conv_in(hidden_states)
         hidden_states = self.decoder.mid_block(hidden_states)
         for up_block in self.decoder.up_blocks:
             hidden_states = up_block(hidden_states)
         hidden_states = self.decoder.conv_norm_out(hidden_states)
         hidden_states = self.decoder.conv_act(hidden_states)
         return self.decoder.conv_out(hidden_states)
+
+
+def load_vae_weights(
+    model: SD15VAEDecoder,
+    reader,
+    *,
+    device: torch.device = torch.device("cpu"),
+) -> None:
+    """Load decoder + post_quant_conv weights from a VAE safetensors reader."""
+    from divineimage.models.sd15.weights import load_state_dict
+
+    state = load_state_dict(reader, device=device)
+    decoder_state = {k.removeprefix("decoder."): v for k, v in state.items() if k.startswith("decoder.")}
+    post_state = {
+        k.removeprefix("post_quant_conv."): v
+        for k, v in state.items()
+        if k.startswith("post_quant_conv.")
+    }
+    missing, unexpected = model.decoder.load_state_dict(decoder_state, strict=False)
+    if missing:
+        raise RuntimeError(f"sd15/vae: missing decoder weights: {missing[:5]}")
+    if unexpected:
+        raise RuntimeError(f"sd15/vae: unexpected decoder weights: {unexpected[:5]}")
+    missing, unexpected = model.post_quant_conv.load_state_dict(post_state, strict=False)
+    if missing:
+        raise RuntimeError(f"sd15/vae: missing post_quant_conv weights: {missing[:5]}")
+    if unexpected:
+        raise RuntimeError(f"sd15/vae: unexpected post_quant_conv weights: {unexpected[:5]}")
 
 
 def decode_latent(decoder: SD15VAEDecoder, latent: torch.Tensor) -> torch.Tensor:

@@ -11,10 +11,18 @@ def quick_gelu(x: torch.Tensor) -> torch.Tensor:
     return x * torch.sigmoid(1.702 * x)
 
 
-def math_sdpa(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
+def math_sdpa(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    *,
+    is_causal: bool = False,
+) -> torch.Tensor:
     """Deterministic scaled dot-product attention."""
     with torch.nn.attention.sdpa_kernel([torch.nn.attention.SDPBackend.MATH]):
-        return F.scaled_dot_product_attention(q, k, v, dropout_p=0.0, is_causal=False)
+        return F.scaled_dot_product_attention(
+            q, k, v, dropout_p=0.0, is_causal=is_causal,
+        )
 
 
 def spatial_math_sdpa(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:

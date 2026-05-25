@@ -33,7 +33,7 @@ class CLIPAttention(nn.Module):
         q = self.q_proj(hidden_states).view(b, seq, heads, head_dim).transpose(1, 2)
         k = self.k_proj(hidden_states).view(b, seq, heads, head_dim).transpose(1, 2)
         v = self.v_proj(hidden_states).view(b, seq, heads, head_dim).transpose(1, 2)
-        out = math_sdpa(q, k, v).transpose(1, 2).reshape(b, seq, -1)
+        out = math_sdpa(q, k, v, is_causal=True).transpose(1, 2).reshape(b, seq, -1)
         return self.out_proj(out)
 
 

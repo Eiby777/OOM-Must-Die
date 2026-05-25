@@ -1,4 +1,4 @@
-"""Native SD 1.5 inference orchestrator — CLIP, streaming UNet, DDIM, VAE."""
+"""Native SD 1.5 inference — native CLIP + native VAE + diffusers scheduler, streaming UNet."""
 
 from __future__ import annotations
 
@@ -7,10 +7,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import torch
+from diffusers import DDIMScheduler
 from transformers import CLIPTokenizer
 
 from divineimage.config.determinism import apply_global_flags
-from divineimage.loader.safetensors_reader import SafetensorsReader
+from divineimage.engine.cfg_fusion import combine_noise_preds, split_batched_noise_preds
 from divineimage.models.protocol import AttentionConfig, ModelAdapter
 from divineimage.models.sd15.checkpoint import (
     open_component_reader,
@@ -18,10 +19,10 @@ from divineimage.models.sd15.checkpoint import (
     resolve_sd15_checkpoint,
 )
 from divineimage.models.sd15.clip import CLIPTextModel
-from divineimage.models.sd15.scheduler import DDIMScheduler
-from divineimage.models.sd15.streaming import SD15StreamingRunner
-from divineimage.models.sd15.vae import SD15VAEDecoder, decode_latent
+from divineimage.models.sd15.vae import SD15VAEDecoder, decode_latent, load_vae_weights
 from divineimage.models.sd15.weights import load_state_dict
+from divineimage.models.sd15.scheduler import DDIMScheduler as NativeDDIMScheduler
+from divineimage.models.sd15.streaming import SD15StreamingRunner
 
 
 @dataclass(frozen=True)
@@ -46,44 +47,8 @@ def _validate_attention_config(config: AttentionConfig) -> None:
         raise ValueError("sd15/native: attention must be deterministic for FR-13")
 
 
-def _load_module_state(
-    module: torch.nn.Module,
-    reader: SafetensorsReader,
-    *,
-    device: torch.device,
-    prefix: str = "",
-) -> None:
-    state = load_state_dict(reader, device=torch.device("cpu"), prefix=prefix)
-    missing, unexpected = module.load_state_dict(state, strict=False)
-    if missing:
-        raise RuntimeError(
-            f"sd15/native: missing weights for {type(module).__name__}: {missing[:5]}"
-        )
-    if unexpected:
-        raise RuntimeError(
-            f"sd15/native: unexpected weights for {type(module).__name__}: {unexpected[:5]}"
-        )
-    module.to(device=device)
-
-
-def _load_decoder_state(
-    decoder: torch.nn.Module,
-    reader: SafetensorsReader,
-    *,
-    device: torch.device,
-    prefix: str,
-) -> None:
-    state = load_state_dict(reader, device=torch.device("cpu"), prefix=prefix)
-    missing, unexpected = decoder.load_state_dict(state, strict=False)
-    if missing:
-        raise RuntimeError(f"sd15/native: VAE missing weights: {missing[:5]}")
-    if unexpected:
-        raise RuntimeError(f"sd15/native: VAE unexpected weights: {unexpected[:5]}")
-    decoder.to(device=device)
-
-
 class SD15Native:
-    """Load SD 1.5 from safetensors and run native forward on CUDA via streaming runner."""
+    """SD 1.5 on CUDA: native CLIP + native VAE + diffusers scheduler + streaming native UNet."""
 
     def __init__(
         self,
@@ -108,21 +73,27 @@ class SD15Native:
         self._tokenizer = CLIPTokenizer.from_pretrained(str(paths.tokenizer_dir))
         self._text_encoder = self._load_text_encoder(paths)
         self._vae = self._load_vae(paths)
-        self._scheduler = DDIMScheduler()
+        self._scheduler = DDIMScheduler.from_pretrained(str(paths.root / "scheduler"))
+        self._strips_scheduler = NativeDDIMScheduler()
 
     def _load_text_encoder(self, paths) -> CLIPTextModel:
         model = CLIPTextModel()
         with open_component_reader(paths.text_encoder) as reader:
-            _load_module_state(model, reader, device=self.device)
+            state = load_state_dict(reader, device=torch.device("cpu"))
+        missing, unexpected = model.load_state_dict(state, strict=False)
+        if missing:
+            raise RuntimeError(f"sd15/native: missing CLIP weights: {missing[:5]}")
+        if unexpected:
+            raise RuntimeError(f"sd15/native: unexpected CLIP weights: {unexpected[:5]}")
         model.eval()
-        return model.half()
+        return model.to(device=self.device, dtype=torch.float16)
 
     def _load_vae(self, paths) -> SD15VAEDecoder:
         model = SD15VAEDecoder()
         with open_component_reader(paths.vae) as reader:
-            _load_decoder_state(model.decoder, reader, device=self.device, prefix="decoder.")
+            load_vae_weights(model, reader)
         model.eval()
-        return model.half()
+        return model.to(device=self.device, dtype=torch.float16)
 
     def _ensure_text_encoder_on_device(self) -> None:
         if next(self._text_encoder.parameters()).device != self.device:
@@ -138,8 +109,8 @@ class SD15Native:
             return_tensors="pt",
         )
         input_ids = tokens.input_ids.to(self.device)
-        result = self._text_encoder(input_ids)
-        return result
+        with torch.inference_mode():
+            return self._text_encoder(input_ids)
 
     def encode_prompt(self, prompt: str) -> tuple[torch.Tensor, torch.Tensor]:
         """Return (cond, uncond) embeddings."""
@@ -175,7 +146,7 @@ class SD15Native:
         use_strips: bool = False,
         max_vram_mb: int | None = None,
     ) -> torch.Tensor:
-        """Sequential CFG denoising, optionally via overlapping strips.
+        """CFG denoising (batch=2 when use_strips=False), optionally via overlapping strips.
 
         When use_strips=True, the latent is processed in vertical strips
         to cap peak VRAM.  Pass max_vram_mb to auto-compute strip window
@@ -183,7 +154,8 @@ class SD15Native:
         """
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
-        self._scheduler.set_timesteps(steps, self.device)
+        scheduler = self._strips_scheduler if use_strips else self._scheduler
+        scheduler.set_timesteps(steps, self.device)
         runner = SD15StreamingRunner(
             self.adapter,
             self._derived_unet,
@@ -193,37 +165,49 @@ class SD15Native:
             num_steps=steps,
             native_forward=True,
         )
+        stripper = None
         if use_strips:
             from divineimage.models.sd15.stripping import StrippingDenoiser
+
             kwargs: dict = {}
             if max_vram_mb is not None:
                 kwargs["max_vram_mb"] = max_vram_mb
             stripper = StrippingDenoiser(runner, **kwargs)
 
         current = latents
-        for timestep in self._scheduler.timesteps:
+        for timestep in scheduler.timesteps:
             t = int(timestep)
-            latent_input = self._scheduler.scale_model_input(current, t)
             if use_strips:
+                assert stripper is not None
+                latent_input = scheduler.scale_model_input(current, t)
                 noise_pred_u = stripper.denoise_step(
                     latent_input, timestep=t, encoder_hidden_states=uncond,
                 )
-                import gc
                 gc.collect()
                 torch.cuda.synchronize()
                 torch.cuda.empty_cache()
                 noise_pred_c = stripper.denoise_step(
                     latent_input, timestep=t, encoder_hidden_states=cond,
                 )
+                guided = noise_pred_u + scale * (noise_pred_c - noise_pred_u)
             else:
-                noise_pred_u = runner.run_unet_step(
-                    latent_input, timestep=t, encoder_hidden_states=uncond,
+                batched_latent = torch.cat([current, current], dim=0)
+                batched_latent = scheduler.scale_model_input(batched_latent, t)
+                context = torch.cat([uncond, cond], dim=0)
+                noise_pred = runner.run_unet_step(
+                    batched_latent,
+                    timestep=t,
+                    encoder_hidden_states=context,
                 )
-                noise_pred_c = runner.run_unet_step(
-                    latent_input, timestep=t, encoder_hidden_states=cond,
-                )
-            guided = noise_pred_u + scale * (noise_pred_c - noise_pred_u)
-            current = self._scheduler.step(guided.squeeze(0), t, current.squeeze(0)).unsqueeze(0)
+                pred_u, pred_c = split_batched_noise_preds(noise_pred)
+                guided = combine_noise_preds(pred_u, pred_c, scale).unsqueeze(0)
+            if use_strips:
+                prev = scheduler.step(guided.squeeze(0), t, current.squeeze(0))
+            else:
+                prev = scheduler.step(
+                    guided.squeeze(0), t, current.squeeze(0),
+                ).prev_sample
+            current = prev.unsqueeze(0)
         return current.squeeze(0)
 
     def decode(self, latent: torch.Tensor) -> torch.Tensor:

@@ -17,7 +17,7 @@ from divineimage.models.sd15.clip import CLIPTextModel
 from divineimage.models.sd15.scheduler import DDIMScheduler
 from divineimage.models.sd15.streaming import SD15StreamingRunner
 from divineimage.models.sd15.stripping import StrippingDenoiser
-from divineimage.models.sd15.vae import SD15VAEDecoder, decode_latent
+from divineimage.models.sd15.vae import SD15VAEDecoder, decode_latent, load_vae_weights
 from divineimage.models.sd15.weights import load_state_dict
 from divineimage.loader.safetensors_reader import SafetensorsReader, MmapDiskBackend
 
@@ -86,8 +86,7 @@ def main():
     PRINT("Loading VAE...")
     vae = SD15VAEDecoder()
     with SafetensorsReader(MmapDiskBackend(paths.vae)) as reader:
-        state = load_state_dict(reader, device=torch.device("cpu"), prefix="decoder.")
-        vae.decoder.load_state_dict(state, strict=False)
+        load_vae_weights(vae, reader)
     vae.to(device).half().eval()
     with torch.inference_mode():
         image = decode_latent(vae, latents.squeeze(0))
