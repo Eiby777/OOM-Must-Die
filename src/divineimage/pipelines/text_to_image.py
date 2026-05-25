@@ -43,6 +43,7 @@ class TextToImageConfig:
     guidance_scale: float = 7.5
     use_strips: bool = False
     max_vram_mb: int | None = None
+    page_activations: bool = False
 
 
 @dataclass
@@ -176,6 +177,7 @@ class TextToImagePipeline:
             guidance_scale=self.config.guidance_scale,
             use_strips=self.config.use_strips,
             max_vram_mb=self.config.max_vram_mb,
+            page_activations=self.config.page_activations,
         )
         return TextToImageResult(
             image=image,

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import torch
 import torch.nn as nn
 
+from divineimage.engine.streams.activation_pager import PagedActivationHandle
 from divineimage.loader.safetensors_reader import TensorInfo
 from divineimage.models.sd15.resnet import TimestepEmbedding, get_timestep_embedding
 from divineimage.models.sd15.unet_blocks import (
@@ -18,9 +20,14 @@ from divineimage.models.sd15.unet_blocks import (
 )
 from divineimage.models.sd15.weights import load_state_from_bytes
 
+if TYPE_CHECKING:
+    from divineimage.engine.streams.activation_pager import ActivationPager
+    from divineimage.engine.tier_transport import TierTransport
+
 _RESIDENT_BLOCK_ID = "__resident__"
 _CONTEXT_DIM = 768
 _TEMB_CHANNELS = 1280
+DownBlockResSample = torch.Tensor | PagedActivationHandle
 
 
 @dataclass
@@ -29,11 +36,15 @@ class UNetExecutionContext:
 
     sample: torch.Tensor
     hidden_states: torch.Tensor | None = None
-    down_block_res_samples: tuple[torch.Tensor, ...] = ()
+    down_block_res_samples: tuple[DownBlockResSample, ...] = ()
     temb: torch.Tensor | None = None
     encoder_hidden_states: torch.Tensor = field(default_factory=lambda: torch.empty(0))
     timestep: torch.Tensor = field(default_factory=lambda: torch.empty(0))
     noise_pred: torch.Tensor | None = None
+    activation_pager: ActivationPager | None = None
+    activation_transport: TierTransport | None = None
+    paged_activation_count: int = 0
+    paged_activation_bytes: int = 0
 
 
 def is_synthetic_checkpoint(tensor_infos: dict[str, TensorInfo]) -> bool:
@@ -58,18 +69,39 @@ def create_block_module(block_id: str) -> nn.Module:
         return nn.Conv2d(4, 320, 3, padding=1)
     if block_id == "unet.down.0":
         return CrossAttnDownBlock2D(
-            320, 320, temb_channels=_TEMB_CHANNELS, num_layers=2, context_dim=_CONTEXT_DIM, add_downsample=True
+            320,
+            320,
+            temb_channels=_TEMB_CHANNELS,
+            num_layers=2,
+            context_dim=_CONTEXT_DIM,
+            add_downsample=True,
         )
     if block_id == "unet.down.1":
         return CrossAttnDownBlock2D(
-            320, 640, temb_channels=_TEMB_CHANNELS, num_layers=2, context_dim=_CONTEXT_DIM, add_downsample=True
+            320,
+            640,
+            temb_channels=_TEMB_CHANNELS,
+            num_layers=2,
+            context_dim=_CONTEXT_DIM,
+            add_downsample=True,
         )
     if block_id == "unet.down.2":
         return CrossAttnDownBlock2D(
-            640, 1280, temb_channels=_TEMB_CHANNELS, num_layers=2, context_dim=_CONTEXT_DIM, add_downsample=True
+            640,
+            1280,
+            temb_channels=_TEMB_CHANNELS,
+            num_layers=2,
+            context_dim=_CONTEXT_DIM,
+            add_downsample=True,
         )
     if block_id == "unet.down.3":
-        return DownBlock2D(1280, 1280, temb_channels=_TEMB_CHANNELS, num_layers=2, add_downsample=False)
+        return DownBlock2D(
+            1280,
+            1280,
+            temb_channels=_TEMB_CHANNELS,
+            num_layers=2,
+            add_downsample=False,
+        )
     if block_id == "unet.mid":
         return UNetMidBlock2DCrossAttn(1280, temb_channels=_TEMB_CHANNELS, context_dim=_CONTEXT_DIM)
     if block_id == "unet.up.0":
@@ -170,30 +202,40 @@ def execute_block(
             hidden, res = module(ctx.hidden_states, ctx.temb)
         ctx.hidden_states = hidden
         ctx.down_block_res_samples = ctx.down_block_res_samples + res
+        _page_inactive_down_res_samples(ctx)
         return ctx
 
     if block_id == "unet.mid":
         assert isinstance(module, UNetMidBlock2DCrossAttn)
         assert ctx.hidden_states is not None and ctx.temb is not None
         ctx.hidden_states = module(ctx.hidden_states, ctx.temb, ctx.encoder_hidden_states)
+        _page_inactive_down_res_samples(ctx)
         return ctx
 
     if block_id.startswith("unet.up."):
         assert ctx.hidden_states is not None and ctx.temb is not None
-        if isinstance(module, CrossAttnUpBlock2D):
-            res_samples = ctx.down_block_res_samples[-len(module.resnets) :]
-            ctx.down_block_res_samples = ctx.down_block_res_samples[: -len(module.resnets)]
-            ctx.hidden_states = module(
+        res_samples = ctx.down_block_res_samples[-len(module.resnets) :]
+        ctx.down_block_res_samples = ctx.down_block_res_samples[: -len(module.resnets)]
+        if ctx.activation_pager is not None and ctx.activation_transport is not None:
+            ctx.hidden_states = _execute_up_block_incremental(
+                module,
                 ctx.hidden_states,
                 res_samples,
+                ctx,
+            )
+        elif isinstance(module, CrossAttnUpBlock2D):
+            materialized = _materialize_res_samples(res_samples, ctx)
+            ctx.hidden_states = module(
+                ctx.hidden_states,
+                materialized,
                 ctx.temb,
                 ctx.encoder_hidden_states,
             )
         else:
             assert isinstance(module, UpBlock2D)
-            res_samples = ctx.down_block_res_samples[-len(module.resnets) :]
-            ctx.down_block_res_samples = ctx.down_block_res_samples[: -len(module.resnets)]
-            ctx.hidden_states = module(ctx.hidden_states, res_samples, ctx.temb)
+            materialized = _materialize_res_samples(res_samples, ctx)
+            ctx.hidden_states = module(ctx.hidden_states, materialized, ctx.temb)
+        _page_inactive_down_res_samples(ctx)
         return ctx
 
     if block_id == "unet.conv_out":
@@ -205,3 +247,111 @@ def execute_block(
         return ctx
 
     raise ValueError(f"sd15/block_executor: cannot execute {block_id!r}")
+
+
+def _page_inactive_down_res_samples(ctx: UNetExecutionContext) -> None:
+    """Page skip tensors that are no longer the current hidden state."""
+    if ctx.activation_pager is None or ctx.activation_transport is None:
+        return
+    if not ctx.down_block_res_samples:
+        return
+
+    hidden_ptr = _tensor_ptr(ctx.hidden_states)
+    paged: list[DownBlockResSample] = []
+    for index, sample in enumerate(ctx.down_block_res_samples):
+        if isinstance(sample, PagedActivationHandle):
+            paged.append(sample)
+            continue
+        if _tensor_ptr(sample) == hidden_ptr:
+            paged.append(sample)
+            continue
+
+        ctx.activation_pager.record_live_activation(sample)
+        handle = ctx.activation_pager.page_out_activation(
+            f"sd15.down_res.{index}",
+            sample,
+            transport=ctx.activation_transport,
+        )
+        ctx.paged_activation_count += 1
+        ctx.paged_activation_bytes += handle.vram_byte_size
+        paged.append(handle)
+    ctx.down_block_res_samples = tuple(paged)
+
+
+def _materialize_res_samples(
+    samples: tuple[DownBlockResSample, ...],
+    ctx: UNetExecutionContext,
+) -> tuple[torch.Tensor, ...]:
+    if ctx.activation_pager is None or ctx.activation_transport is None:
+        return tuple(_assert_tensor(sample) for sample in samples)
+
+    tensors: list[torch.Tensor] = []
+    for sample in samples:
+        if isinstance(sample, PagedActivationHandle):
+            restored = ctx.activation_pager.page_in_activation(
+                sample,
+                transport=ctx.activation_transport,
+                device=ctx.sample.device,
+            )
+            ctx.activation_pager.release_pinned(sample)
+            tensors.append(restored)
+        else:
+            tensors.append(sample)
+    return tuple(tensors)
+
+
+def _execute_up_block_incremental(
+    module: CrossAttnUpBlock2D | UpBlock2D,
+    hidden_states: torch.Tensor,
+    res_samples: tuple[DownBlockResSample, ...],
+    ctx: UNetExecutionContext,
+) -> torch.Tensor:
+    """Consume up-block skips one at a time so only one paged skip is live."""
+    samples = res_samples
+    if isinstance(module, CrossAttnUpBlock2D):
+        for resnet, attn in zip(module.resnets, module.attentions, strict=True):
+            res_hidden = _materialize_one_res_sample(samples[-1], ctx)
+            samples = samples[:-1]
+            hidden_states = torch.cat([hidden_states, res_hidden], dim=1)
+            hidden_states = resnet(hidden_states, ctx.temb)
+            hidden_states = attn(hidden_states, ctx.encoder_hidden_states)
+            del res_hidden
+    else:
+        assert isinstance(module, UpBlock2D)
+        for resnet in module.resnets:
+            res_hidden = _materialize_one_res_sample(samples[-1], ctx)
+            samples = samples[:-1]
+            hidden_states = torch.cat([hidden_states, res_hidden], dim=1)
+            hidden_states = resnet(hidden_states, ctx.temb)
+            del res_hidden
+    for upsampler in module.upsamplers:
+        hidden_states = upsampler(hidden_states)
+    return hidden_states
+
+
+def _materialize_one_res_sample(
+    sample: DownBlockResSample,
+    ctx: UNetExecutionContext,
+) -> torch.Tensor:
+    if isinstance(sample, PagedActivationHandle):
+        assert ctx.activation_pager is not None and ctx.activation_transport is not None
+        restored = ctx.activation_pager.page_in_activation(
+            sample,
+            transport=ctx.activation_transport,
+            device=ctx.sample.device,
+        )
+        ctx.activation_pager.release_pinned(sample)
+        return restored
+    return sample
+
+
+def _assert_tensor(sample: DownBlockResSample) -> torch.Tensor:
+    if isinstance(sample, PagedActivationHandle):
+        raise RuntimeError("sd15/block_executor: paged activation requires activation_pager")
+    return sample
+
+
+def _tensor_ptr(tensor: torch.Tensor | None) -> int | None:
+    if tensor is None:
+        return None
+    return tensor.untyped_storage().data_ptr()

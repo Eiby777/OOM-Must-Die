@@ -15,12 +15,13 @@ wheels/
 
 # Local reference artifacts (gitignored per architecture)
 references/
+output/
 *.f16
 
 # Local model weights (gitignored)
-checkpoints/
+/checkpoints/
+/models/
 
 # Local secrets (never commit)
 .env
 .env.local
-

@@ -12,9 +12,13 @@ import torch
 
 from divineimage.config.defaults import V_MAX_MB
 from divineimage.engine.memory_manager import MemoryManager
+from divineimage.engine.memory_policy import MemoryPolicy
+from divineimage.engine.pinned_pool import PinnedPool
 from divineimage.engine.runner import Engine
+from divineimage.engine.streams.activation_pager import ActivationPager
 from divineimage.engine.streams.roles import StreamRole
 from divineimage.engine.streams.stream_orchestrator import StreamOrchestrator
+from divineimage.engine.tier_transport import TierTransport
 from divineimage.loader.safetensors_reader import MmapDiskBackend, SafetensorsReader, TensorInfo
 from divineimage.loader.schedule import BlockPlan, ResidencyClass, Schedule
 from divineimage.loader.schedule_builder import build_schedule
@@ -76,6 +80,7 @@ class SD15StreamingRunner:
         latent_shape: tuple[int, int, int] = (4, 64, 64),
         num_steps: int = 4,
         native_forward: bool = False,
+        page_activations: bool = False,
     ) -> None:
         self._adapter = adapter
         self._checkpoint = derived_checkpoint
@@ -84,6 +89,7 @@ class SD15StreamingRunner:
         self._v_max_bytes = v_max_bytes if v_max_bytes is not None else V_MAX_MB * 1024 * 1024
         self._latent_shape = latent_shape
         self._num_steps = num_steps
+        self._page_activations = page_activations
         self._schedule = build_schedule(
             adapter,
             derived_checkpoint,
@@ -214,6 +220,13 @@ class SD15StreamingRunner:
                 encoder_hidden_states=encoder_hidden_states,
                 timestep=torch.tensor([timestep], device=self._device, dtype=torch.long),
             )
+            if self._page_activations:
+                activation_policy = MemoryPolicy(v_max_bytes=max(self._v_max_bytes, 1 << 40))
+                ctx.activation_pager = ActivationPager(
+                    activation_policy,
+                    pinned_pool=PinnedPool(),
+                )
+                ctx.activation_transport = TierTransport(self._streams)
             for block_id in self._schedule.execution_order:
                 plan = self._plans_by_id[block_id]
                 byte_size = self._block_byte_sizes[block_id]

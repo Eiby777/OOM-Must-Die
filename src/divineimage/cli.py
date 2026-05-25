@@ -69,10 +69,37 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run mode override (AD-13): verify or prod",
     )
     flag_parser.add_argument(
+        "--memory-mode",
+        choices=("reference", "exact-low-vram", "approx-low-vram"),
+        default=None,
+        help=(
+            "Memory strategy: reference/full-frame, exact-low-vram/full-frame exact, "
+            "or approx-low-vram/strips"
+        ),
+    )
+    flag_parser.add_argument(
         "--checkpoint",
         type=Path,
         default=None,
         help="Local SD 1.5 diffusers checkpoint directory",
+    )
+    flag_parser.add_argument(
+        "--width",
+        type=int,
+        default=None,
+        help="Output image width in pixels (defaults: sd15=512, sdxl/flux=1024)",
+    )
+    flag_parser.add_argument(
+        "--height",
+        type=int,
+        default=None,
+        help="Output image height in pixels (defaults: sd15=512, sdxl/flux=1024)",
+    )
+    flag_parser.add_argument(
+        "--steps",
+        type=int,
+        default=None,
+        help="Number of denoising steps (defaults: stub=4, native sd15/sdxl=20)",
     )
     flag_parser.add_argument(
         "--strips",
@@ -229,7 +256,12 @@ def _require_native(args: argparse.Namespace) -> bool:
 
 def _resolve_sd15_strips(args: argparse.Namespace) -> tuple[bool, int | None]:
     """Return (use_strips, max_vram_mb) from CLI flags."""
-    use_strips = bool(args.strips or args.max_vram_mb is not None)
+    explicit_strips = bool(args.strips or args.max_vram_mb is not None)
+    if args.memory_mode == "exact-low-vram" and explicit_strips:
+        raise RuntimeError("cli: exact-low-vram cannot use --strips or --max-vram-mb")
+    if args.memory_mode == "reference" and explicit_strips:
+        raise RuntimeError("cli: reference memory mode cannot use --strips or --max-vram-mb")
+    use_strips = bool(explicit_strips or args.memory_mode == "approx-low-vram")
     max_vram_mb = args.max_vram_mb
     if max_vram_mb is not None and max_vram_mb <= 0:
         raise RuntimeError(f"cli: --max-vram-mb must be positive, got {max_vram_mb}")
@@ -249,7 +281,19 @@ def _validate_strips_flags(args: argparse.Namespace, *, stub: bool) -> None:
         )
 
 
+def _validate_image_size(args: argparse.Namespace) -> None:
+    for name in ("width", "height"):
+        value = getattr(args, name)
+        if value is None:
+            continue
+        if value <= 0 or value % 8 != 0:
+            raise RuntimeError(f"cli: --{name} must be positive and divisible by 8")
+    if args.steps is not None and args.steps <= 0:
+        raise RuntimeError("cli: --steps must be positive")
+
+
 def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
+    _validate_image_size(args)
     apply_checkpoint(args)
     adapter = get_adapter(args.model)
     if adapter is None:
@@ -261,13 +305,15 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
         raise RuntimeError("cli: --strips and --max-vram-mb are only supported for sd15")
     steps = 4
     if args.model == "sdxl":
+        image_h = args.height or 1024
+        image_w = args.width or 1024
         stub = _resolve_sdxl_stub(None, require_native=require_native)
-        steps = 4 if stub else 20
+        steps = args.steps or (4 if stub else 20)
         config = TextToImageConfig(
-            image_h=1024,
-            image_w=1024,
-            latent_h=128,
-            latent_w=128,
+            image_h=image_h,
+            image_w=image_w,
+            latent_h=image_h // 8,
+            latent_w=image_w // 8,
             num_steps=steps,
         )
         if not stub:
@@ -290,17 +336,19 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
         return result.image.unsqueeze(0), True
 
     if args.model == "flux":
+        image_h = args.height or 1024
+        image_w = args.width or 1024
         if require_native:
             raise RuntimeError(
                 "cli: flux native inference is not implemented yet; "
                 "use stub verify scaffold (DIVINEIMAGE_USE_STUB=1)",
             )
         config = TextToImageConfig(
-            image_h=1024,
-            image_w=1024,
-            latent_h=128,
-            latent_w=128,
-            num_steps=4,
+            image_h=image_h,
+            image_w=image_w,
+            latent_h=image_h // 8,
+            latent_w=image_w // 8,
+            num_steps=args.steps or 4,
         )
         pipeline = TextToImagePipeline(
             adapter,
@@ -313,14 +361,19 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
         return result.image.unsqueeze(0), True
 
     stub = resolve_use_stub(None, require_native=require_native)
-    steps = 4 if stub else 20
+    steps = args.steps or (4 if stub else 20)
     _validate_strips_flags(args, stub=stub)
+    image_h = args.height or 512
+    image_w = args.width or 512
     config = TextToImageConfig(
-        image_h=512,
-        image_w=512,
+        image_h=image_h,
+        image_w=image_w,
+        latent_h=image_h // 8,
+        latent_w=image_w // 8,
         num_steps=steps,
         use_strips=use_strips,
         max_vram_mb=max_vram_mb,
+        page_activations=args.memory_mode == "exact-low-vram",
     )
     if args.model == "sd15" and not stub and not torch.cuda.is_available():
         raise RuntimeError("cli: sd15 native inference requires CUDA")

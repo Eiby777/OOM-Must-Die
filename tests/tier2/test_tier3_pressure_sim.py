@@ -89,10 +89,13 @@ def test_activation_paging_stride_invariant_for_non_contiguous_kv(
     policy = MemoryPolicy(v_max_bytes=_KV_BYTES * 4)
     pager = ActivationPager(policy)
     kv = _make_joint_kv(device, non_contiguous=True)
+    kv_storage_bytes = ActivationPager.tensor_storage_nbytes(kv)
     assert not kv.is_contiguous()
-    policy.record_allocation(_KV_BYTES)
+    policy.record_allocation(kv_storage_bytes)
 
     handle = pager.page_out_activation("dit.kv", kv, transport=transport, memory_policy=policy)
+    assert handle.byte_size == _KV_BYTES
+    assert handle.vram_byte_size == kv_storage_bytes
     restored = pager.page_in_activation(
         handle,
         transport=transport,
@@ -129,7 +132,7 @@ def test_flux_joint_attention_paging_off_vs_infinite_vram_byte_identical(
         pinned_pool = PinnedPool(cap_bytes=_KV_BYTES * len(activations) * 2)
         restored: dict[str, torch.Tensor] = {}
         for key, tensor in activations.items():
-            policy.record_allocation(_KV_BYTES)
+            policy.record_allocation(ActivationPager.tensor_storage_nbytes(tensor))
             handle = pager.page_out_activation(
                 key,
                 tensor,

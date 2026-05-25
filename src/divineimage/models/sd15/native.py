@@ -19,10 +19,10 @@ from divineimage.models.sd15.checkpoint import (
     resolve_sd15_checkpoint,
 )
 from divineimage.models.sd15.clip import CLIPTextModel
-from divineimage.models.sd15.vae import SD15VAEDecoder, decode_latent, load_vae_weights
-from divineimage.models.sd15.weights import load_state_dict
 from divineimage.models.sd15.scheduler import DDIMScheduler as NativeDDIMScheduler
 from divineimage.models.sd15.streaming import SD15StreamingRunner
+from divineimage.models.sd15.vae import SD15VAEDecoder, decode_latent, load_vae_weights
+from divineimage.models.sd15.weights import load_state_dict
 
 
 @dataclass(frozen=True)
@@ -145,6 +145,7 @@ class SD15Native:
         guidance_scale: float | None = None,
         use_strips: bool = False,
         max_vram_mb: int | None = None,
+        page_activations: bool = False,
     ) -> torch.Tensor:
         """CFG denoising (batch=2 when use_strips=False), optionally via overlapping strips.
 
@@ -164,6 +165,7 @@ class SD15Native:
             latent_shape=tuple(latents.shape[-3:]),
             num_steps=steps,
             native_forward=True,
+            page_activations=page_activations,
         )
         stripper = None
         if use_strips:
@@ -222,6 +224,7 @@ class SD15Native:
         guidance_scale: float | None = None,
         use_strips: bool = False,
         max_vram_mb: int | None = None,
+        page_activations: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor, bool]:
         """Return (image CHW float16 on CPU, latent CHW f16, text_encoder_evicted).
 
@@ -239,6 +242,7 @@ class SD15Native:
             guidance_scale=guidance_scale,
             use_strips=use_strips,
             max_vram_mb=max_vram_mb,
+            page_activations=page_activations,
         )
         image = self.decode(latent).cpu()
         return image, latent.cpu(), evicted

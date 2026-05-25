@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import math
+import os
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -19,10 +22,51 @@ def math_sdpa(
     is_causal: bool = False,
 ) -> torch.Tensor:
     """Deterministic scaled dot-product attention."""
+    chunk_size = _query_chunk_size(q, k, is_causal=is_causal)
+    if chunk_size is not None:
+        return _chunked_sdpa(q, k, v, query_chunk_size=chunk_size)
     with torch.nn.attention.sdpa_kernel([torch.nn.attention.SDPBackend.MATH]):
         return F.scaled_dot_product_attention(
             q, k, v, dropout_p=0.0, is_causal=is_causal,
         )
+
+
+def _query_chunk_size(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    *,
+    is_causal: bool,
+) -> int | None:
+    if is_causal:
+        return None
+    forced = os.environ.get("DIVINEIMAGE_ATTENTION_QUERY_CHUNK")
+    if forced:
+        chunk = int(forced)
+        return chunk if chunk > 0 else None
+    q_len = q.shape[-2]
+    k_len = k.shape[-2]
+    if q_len * k_len >= 64 * 1024 * 1024:
+        return 512
+    return None
+
+
+def _chunked_sdpa(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    *,
+    query_chunk_size: int,
+) -> torch.Tensor:
+    """Full-context attention in query chunks to avoid materializing full QK."""
+    scale = 1.0 / math.sqrt(q.shape[-1])
+    kt = k.transpose(-2, -1)
+    chunks: list[torch.Tensor] = []
+    for start in range(0, q.shape[-2], query_chunk_size):
+        q_chunk = q[..., start : start + query_chunk_size, :]
+        scores = torch.matmul(q_chunk, kt) * scale
+        probs = torch.softmax(scores, dim=-1)
+        chunks.append(torch.matmul(probs, v))
+    return torch.cat(chunks, dim=-2)
 
 
 def spatial_math_sdpa(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:

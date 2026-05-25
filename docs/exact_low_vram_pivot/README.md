@@ -1,0 +1,48 @@
+# Exact Low VRAM Pivot
+
+This folder is handoff doc for next AI.
+
+Use this as new project north.
+
+Main idea:
+
+```text
+Same model.
+Same math.
+Same seed.
+Same prompt.
+Same scheduler.
+Same final image.
+Less VRAM.
+More time is OK.
+```
+
+Do not make spatial strips the main path.
+
+Strips change model math. They are useful, but not exact.
+
+## Read order
+
+1. `01_mission.md`
+2. `02_terms.md`
+3. `03_architecture.md`
+4. `04_math_logic.md`
+5. `05_no_go_rules.md`
+6. `06_test_gates.md`
+7. `07_milestones.md`
+8. `08_ai_handoff.md`
+9. `09_cli_contract.md`
+10. `10_frozen_config.md`
+11. `11_reference_artifact.md`
+12. `12_repo_change_plan.md`
+13. `13_decision_log.md`
+14. `14_dev_model_ladder.md`
+15. `15_progress_log.md`
+16. `16_current_state.md`
+17. `17_generalizing_to_other_models.md`
+18. `18_remaining_work.md`
+
+## One sentence
+
+DivineImage must run full-frame Stable Diffusion 1.5 on low VRAM by moving
+weights and activations, not by changing the model.

@@ -41,6 +41,69 @@ def test_generate_writes_f16_stub(tmp_path: Path) -> None:
     assert not (bundle / "output.png").is_file()
 
 
+def test_generate_accepts_custom_size_stub(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    code = _run_cli(
+        [
+            "generate",
+            "--model",
+            "sd15",
+            "--prompt",
+            "cli-smoke",
+            "--seed",
+            "42",
+            "--reference",
+            str(bundle),
+            "--width",
+            "256",
+            "--height",
+            "256",
+        ],
+    )
+    assert code == 0
+    assert (bundle / "final_image.f16").is_file()
+
+
+def test_generate_rejects_invalid_custom_size(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="--width must be positive and divisible by 8"):
+        _run_cli(
+            [
+                "generate",
+                "--model",
+                "sd15",
+                "--prompt",
+                "cli-smoke",
+                "--seed",
+                "42",
+                "--reference",
+                str(bundle),
+                "--width",
+                "255",
+            ],
+        )
+
+
+def test_generate_rejects_invalid_steps(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="--steps must be positive"):
+        _run_cli(
+            [
+                "generate",
+                "--model",
+                "sd15",
+                "--prompt",
+                "cli-smoke",
+                "--seed",
+                "42",
+                "--reference",
+                str(bundle),
+                "--steps",
+                "0",
+            ],
+        )
+
+
 def test_prod_mode_rejects_strips_with_stub(tmp_path: Path) -> None:
     bundle = tmp_path / "out"
     with pytest.raises(RuntimeError, match="--strips requires native sd15"):
@@ -56,6 +119,68 @@ def test_prod_mode_rejects_strips_with_stub(tmp_path: Path) -> None:
                 "--reference",
                 str(bundle),
                 "--strips",
+            ],
+        )
+
+
+def test_exact_low_vram_rejects_strips(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="exact-low-vram cannot use --strips"):
+        _run_cli(
+            [
+                "generate",
+                "--model",
+                "sd15",
+                "--prompt",
+                "cli-smoke",
+                "--seed",
+                "42",
+                "--reference",
+                str(bundle),
+                "--memory-mode",
+                "exact-low-vram",
+                "--strips",
+            ],
+        )
+
+
+def test_reference_memory_mode_rejects_strips(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="reference memory mode cannot use --strips"):
+        _run_cli(
+            [
+                "generate",
+                "--model",
+                "sd15",
+                "--prompt",
+                "cli-smoke",
+                "--seed",
+                "42",
+                "--reference",
+                str(bundle),
+                "--memory-mode",
+                "reference",
+                "--strips",
+            ],
+        )
+
+
+def test_approx_low_vram_implies_strips_and_rejects_stub(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="--strips requires native sd15"):
+        _run_cli(
+            [
+                "generate",
+                "--model",
+                "sd15",
+                "--prompt",
+                "cli-smoke",
+                "--seed",
+                "42",
+                "--reference",
+                str(bundle),
+                "--memory-mode",
+                "approx-low-vram",
             ],
         )
 
@@ -101,7 +226,7 @@ def test_prod_mode_rejects_explicit_stub(tmp_path: Path) -> None:
 
 def test_prod_mode_requires_checkpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DIVINEIMAGE_USE_STUB", raising=False)
-    monkeypatch.delenv("DIVINEIMAGE_SD15_CHECKPOINT", raising=False)
+    monkeypatch.setenv("DIVINEIMAGE_SD15_CHECKPOINT", "")
     bundle = tmp_path / "out"
     with pytest.raises(RuntimeError, match="requires DIVINEIMAGE_SD15_CHECKPOINT"):
         _run_cli(
