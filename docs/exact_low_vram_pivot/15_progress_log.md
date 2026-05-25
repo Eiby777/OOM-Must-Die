@@ -179,3 +179,35 @@ weight residency tuning beyond existing streaming
 per-step profiler breakdown
 ```
 
+## 2026-05-25 (gate scripts) — local 1024 + external VM bundle
+
+### Local parity gate (`scripts/probe_sd15_local_parity_gate.py`)
+
+Writes `report.txt` with sha256 for every artifact.
+
+```text
+1024 x 1024, 2 steps smoke: MAE 0 — output/local_parity_gate_1024_2step_smoke/
+1024 x 1024, 20 steps:       MAE 0 — output/local_parity_gate_1024_20step/
+  reference ~302 s (~15.1 s/step), paged ~307 s (~15.4 s/step)
+  peak_allocated_mb ~2534, chunk_size=1024, paging forced on paged side
+```
+
+### External reference (`scripts/external/`)
+
+For 24 GB VM — full PyTorch MATH SDPA (`DIVINEIMAGE_ATTENTION_QUERY_CHUNK=0`):
+
+```bash
+bash scripts/external/run_full_sdpa_reference.sh
+```
+
+See `scripts/external/README.md`.
+
+Compare after download:
+
+```bash
+uv run python scripts/external/compare_external_vs_local.py \
+  --external-dir output/external_full_sdpa_1024_20step \
+  --local-dir output/local_parity_gate_1024_20step \
+  --compare-against paged
+```
+

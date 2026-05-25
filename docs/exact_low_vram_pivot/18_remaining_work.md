@@ -44,7 +44,7 @@ Question:
 Does chunked full-context attention produce same final image as full PyTorch SDPA?
 ```
 
-Need Vast.ai run:
+Need Vast.ai (or similar **24 GB** VM recommended for 1024 full SDPA) run:
 
 ```text
 same checkpoint
@@ -165,8 +165,9 @@ Add tests:
 
 ```text
 attention chunked vs full SDPA small tensor
-SD 1.5 512 20-step paging vs no-paging (float .f16) — done manually via probe scripts
-SD 1.5 1024 20-step paging vs no-paging — pending
+SD 1.5 512 20-step paging vs no-paging (float .f16) — done (512)
+SD 1.5 1024 2-step paging vs no-paging — done (smoke + report.txt)
+SD 1.5 1024 20-step paging vs no-paging — done (local_parity_gate, MAE 0, report.txt)
 CLI exact-low-vram rejects strips — done
 CLI exact-low-vram accepts --max-vram-mb — done
 CLI exact-low-vram 1024 smoke if checkpoint/GPU available
@@ -187,7 +188,7 @@ Need run:
 ```text
 512 x 512, 20 steps — done (quality OK, paging MAE 0)
 512 x 512, 30 steps — pending
-1024 x 1024, 20 steps — pending
+1024 x 1024, 20 steps — done (local paging parity MAE 0; quality inspect reference.png)
 ```
 
 Then inspect output.

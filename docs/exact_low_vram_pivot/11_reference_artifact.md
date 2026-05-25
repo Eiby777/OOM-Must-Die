@@ -76,7 +76,11 @@ If final image differs, step hashes show first drift.
 
 ## 24 GB artifact later
 
-Only after same-GPU exact-low-vram passes.
+Only after same-GPU passes and local `.f16` paging parity at target resolution.
+
+Use **24 GB** for 1024×1024 full PyTorch SDPA without chunk (16 GB may work at 768; 1024 batched CFG is tight).
+
+Scripts: `scripts/external/run_full_sdpa_reference.sh`
 
 24 GB artifact must use same:
 
