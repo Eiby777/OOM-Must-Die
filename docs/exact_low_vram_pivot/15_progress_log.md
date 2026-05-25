@@ -116,9 +116,66 @@ but product claim against stock big-GPU PyTorch must be measured.
 
 ### Next work
 
-1. Add CLI width/height flags.
-2. Add `--memory-mode exact-low-vram` probe test for 1024 smoke.
-3. Make attention chunk size configurable by CLI/config.
+1. ~~Add CLI width/height flags.~~ Done.
+2. ~~Add `--memory-mode exact-low-vram` probe test for 1024 smoke.~~ Done.
+3. ~~Make attention chunk size configurable by CLI/config.~~ Done via `--max-vram-mb` + `ExactVRAMPlanner`.
 4. Replace sync page copies with event-correct async copies later.
-5. Measure 20 steps at 512 and 1024.
+5. ~~Measure 20 steps at 512 and 1024.~~ Done for 512; 1024/20 still pending.
+6. External 24 GB reference compare (chunked vs full SDPA).
+7. Close SD 1.5 exact contract before generalization.
+
+## 2026-05-25 (later) — `--max-vram-mb` for exact path
+
+Commit: `72a11b5`.
+
+### Implemented
+
+```text
+ExactVRAMPlanner (src/divineimage/models/sd15/exact_vram_planner.py)
+--max-vram-mb on reference and exact-low-vram (no strips)
+attention_query_chunk_size from budget
+page_activations decided by budget (exact-low-vram only)
+fail-fast when budget cannot fit resolution
+CLI prints peak_allocated_mb, peak_reserved_mb, and plan fields
+denoise step progress bar on native runs (stderr, ETA)
+float probe comparisons via reference.f16 / paged.f16 (harness/probe_io.py)
+```
+
+### CLI example
+
+```bash
+uv run divineimage generate --model sd15 --mode prod \
+  --memory-mode exact-low-vram --max-vram-mb 3500 \
+  --width 512 --height 512 --steps 20 \
+  --prompt "a red cube on a wooden table" --seed 42 \
+  --checkpoint "$DIVINEIMAGE_SD15_CHECKPOINT" \
+  --reference output/exact_budget
+```
+
+### Probe scripts
+
+```text
+scripts/probe_sd15_save_reference_f16.py   # materialize reference.f16
+scripts/probe_sd15_paged_only.py         # paged run vs reference.f16
+scripts/probe_sd15_budget_compare.py     # both sides + --force-exact-paging
+```
+
+### Validated (512 x 512, 20 steps, budget 3500 MB)
+
+```text
+reference.f16 vs paged.f16 (paging forced): latent MAE 0, image MAE 0
+paging overhead vs no-paging reference: ~1-3% slower (negligible at 512)
+planner at 3500 MB / 512: page_activations=False (budget sufficient; paging optional)
+```
+
+Compare float tensors (`.f16`), not PNG, for parity metrics.
+
+### Still not wired to `--max-vram-mb`
+
+```text
+sequential CFG vs batch CFG
+VAE tile size
+weight residency tuning beyond existing streaming
+per-step profiler breakdown
+```
 

@@ -229,7 +229,7 @@ Recommended:
 
 ```text
 1. Finish SD 1.5 exact proof
-2. Add max_vram planner for SD 1.5
+2. ~~Add max_vram planner for SD 1.5~~ Done (`ExactVRAMPlanner`, commit 72a11b5)
 3. Add multi-shard loader
 4. SDXL
 5. Flux/SD3

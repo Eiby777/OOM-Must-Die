@@ -1,6 +1,6 @@
 # Current State
 
-Date: 2026-05-25.
+Date: 2026-05-25 (updated after `72a11b5`).
 
 This is real state after implementation and GPU probes.
 
@@ -148,6 +148,33 @@ Added:
 --steps
 ```
 
+### 5. Exact VRAM planner (`--max-vram-mb`)
+
+Done in `src/divineimage/models/sd15/exact_vram_planner.py`.
+
+```text
+reference + --max-vram-mb     → tunes attention chunk only, no paging
+exact-low-vram + --max-vram-mb → tunes chunk + may enable paging if budget tight
+exact-low-vram without budget → paging always on (legacy behavior)
+approx-low-vram / --strips     → max-vram still auto-tunes strip window
+```
+
+CLI rejects impossible budgets early (`VBudgetExceeded`).
+
+After native generate, stderr reports:
+
+```text
+peak_allocated_mb
+peak_reserved_mb
+memory_mode, max_vram_mb, attention_query_chunk_size, page_activations, estimated_peak_mb
+```
+
+Native runs also print a denoise progress bar with ETA.
+
+Probe helpers: `src/divineimage/harness/probe_io.py`.
+
+Compare parity with `.f16` files, not PNG (PNG uint8 adds ~0.002 false MAE).
+
 ## Probe numbers
 
 On RTX 3060 Laptop 6 GB.
@@ -196,7 +223,10 @@ Results:
 512: latent MAE 0, image MAE 0
 768: latent MAE 0, image MAE 0
 1024: latent MAE 0, image MAE 0
+512 x 512, 20 steps, paging forced vs reference.f16: latent MAE 0, image MAE 0
 ```
+
+Paging time cost at 512/20: ~1-3% (negligible).
 
 Meaning:
 

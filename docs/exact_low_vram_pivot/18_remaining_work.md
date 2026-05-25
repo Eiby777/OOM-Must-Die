@@ -25,6 +25,13 @@ SD 1.5 skip paging integrated
 full-context chunked attention integrated
 1024 x 1024 SD 1.5 runs on 6 GB without strips
 activation paging preserves output vs chunked reference
+--max-vram-mb for exact-low-vram and reference (ExactVRAMPlanner)
+attention query chunk size from budget
+page_activations auto-decision from budget (exact-low-vram)
+CLI peak VRAM + plan reporting
+denoise progress bar on native runs
+float probe parity (reference.f16 vs paged.f16)
+512 x 512 x 20 steps paging parity validated (MAE 0)
 ```
 
 ## Biggest missing proof
@@ -73,29 +80,34 @@ find first timestep/block where it appears
 decide whether product contract allows 8-bit pixel tolerance
 ```
 
-## Need real `--max-vram-mb` for exact mode
+## `--max-vram-mb` for exact mode — DONE
 
-Current:
+Implemented in commit `72a11b5`.
 
-```text
---max-vram-mb only belongs to strips/approx path
-```
-
-Needed:
+Works:
 
 ```text
 --memory-mode exact-low-vram --max-vram-mb 3500
+--memory-mode reference --max-vram-mb 3500
 ```
 
-Should control:
+Controls today:
 
 ```text
 attention query chunk size
-activation paging strategy
+activation paging on/off (exact-low-vram; planner may skip paging if budget fits)
+fail-fast when budget cannot fit resolution
+peak allocated / reserved reporting after generate
+```
+
+Not yet controlled by budget (future):
+
+```text
 sequential CFG vs batch CFG
 VAE tile size
-weight residency
+weight residency beyond existing block streaming
 empty_cache boundaries
+per-step timing breakdown
 ```
 
 ## Need timing reports
@@ -153,12 +165,13 @@ Add tests:
 
 ```text
 attention chunked vs full SDPA small tensor
-SD 1.5 512 1-step paging vs no-paging
-SD 1.5 768 1-step paging vs no-paging
-SD 1.5 1024 1-step paging vs no-paging
-CLI exact-low-vram rejects strips
+SD 1.5 512 20-step paging vs no-paging (float .f16) — done manually via probe scripts
+SD 1.5 1024 20-step paging vs no-paging — pending
+CLI exact-low-vram rejects strips — done
+CLI exact-low-vram accepts --max-vram-mb — done
 CLI exact-low-vram 1024 smoke if checkpoint/GPU available
 reference artifact compare
+planner unit tests — done (tests/tier1/test_exact_vram_planner.py)
 ```
 
 Some must be slow/gpu.
@@ -172,9 +185,9 @@ This is normal.
 Need run:
 
 ```text
-512 x 512, 20 steps
-512 x 512, 30 steps
-1024 x 1024, 20 steps
+512 x 512, 20 steps — done (quality OK, paging MAE 0)
+512 x 512, 30 steps — pending
+1024 x 1024, 20 steps — pending
 ```
 
 Then inspect output.
@@ -255,6 +268,9 @@ Still decide if probe scripts are permanent:
 ```text
 scripts/probe_sd15_inference.py
 scripts/probe_sd15_paging_compare.py
+scripts/probe_sd15_save_reference_f16.py
+scripts/probe_sd15_paged_only.py
+scripts/probe_sd15_budget_compare.py
 ```
 
 They are useful now.

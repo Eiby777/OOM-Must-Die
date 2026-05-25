@@ -91,3 +91,20 @@ Exactness is fragile.
 Without gates project will drift into approximate mode.
 ```
 
+## D7: Budget planner may skip paging when headroom exists
+
+Decision:
+
+```text
+--max-vram-mb on exact-low-vram may set page_activations=False
+when estimated peak without paging fits the budget.
+```
+
+Reason:
+
+```text
+Paging adds sync copies; skip it when not needed.
+Parity probes must force paging explicitly when testing the pager.
+exact-low-vram without --max-vram-mb still always pages.
+```
+

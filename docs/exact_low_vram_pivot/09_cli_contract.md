@@ -90,6 +90,45 @@ Reject or warn:
 --pixel-perfect --memory-mode approx-low-vram
 ```
 
+## `--max-vram-mb` behavior (implemented)
+
+Split by memory mode:
+
+```text
+reference / exact-low-vram  → ExactVRAMPlanner (no strips)
+approx-low-vram / --strips    → strip window auto-tune (implies strips)
+```
+
+Exact planner output fields:
+
+```text
+attention_query_chunk_size  (None = full SDPA if resolution fits budget)
+page_activations            (exact-low-vram only; False if budget has headroom)
+estimated_peak_mb
+```
+
+Reject:
+
+```text
+--memory-mode exact-low-vram --strips
+--memory-mode reference --strips
+```
+
+Example with budget:
+
+```bash
+uv run divineimage generate \
+  --model sd15 \
+  --mode prod \
+  --memory-mode exact-low-vram \
+  --max-vram-mb 3500 \
+  --width 512 --height 512 --steps 20 \
+  --prompt "a red cube on a wooden table" \
+  --seed 42 \
+  --checkpoint "$DIVINEIMAGE_SD15_CHECKPOINT" \
+  --reference ./out/exact_budget
+```
+
 ## Example commands
 
 Reference:
