@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 
 from divineimage.config import load_config
 from divineimage.config.schema import resolve_run_mode
-from divineimage.exceptions import BitExactFailure, ManifestMismatch
+from divineimage.exceptions import BitExactFailure, ManifestMismatch, VBudgetExceeded
 from divineimage.harness.bit_exact_assert import BitExactAsserter
 from divineimage.harness.determinism import build_verify_context
 from divineimage.harness.manifest import MANIFEST_SCHEMA_VERSION, ReferenceRunManifest
@@ -37,7 +37,12 @@ from divineimage.models.sdxl import (
 )
 from divineimage.models.sdxl.native import SDXLNative, SDXLNativeConfig
 from divineimage.pipelines.stub_policy import resolve_use_stub, use_stub_pipeline
-from divineimage.pipelines.text_to_image import TextToImageConfig, TextToImagePipeline
+from divineimage.models.sd15.exact_vram_planner import ExactVRAMPlan, plan_exact_vram
+from divineimage.pipelines.text_to_image import (
+    PipelineRunStats,
+    TextToImageConfig,
+    TextToImagePipeline,
+)
 
 MODEL_CHOICES = ("sd15", "sdxl", "flux")
 DEFAULT_OUTPUT_SHAPE = (1, 3, 512, 512)
@@ -111,7 +116,10 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         metavar="MB",
-        help="SD 1.5: VRAM budget for strip auto-tuning (implies --strips)",
+        help=(
+            "SD 1.5 VRAM budget (MB). exact-low-vram/reference: attention chunk + paging. "
+            "approx/strips: auto strip window (implies --strips)."
+        ),
     )
 
     subparsers.add_parser(
@@ -256,16 +264,43 @@ def _require_native(args: argparse.Namespace) -> bool:
 
 def _resolve_sd15_strips(args: argparse.Namespace) -> tuple[bool, int | None]:
     """Return (use_strips, max_vram_mb) from CLI flags."""
+    if args.strips and args.memory_mode in ("exact-low-vram", "reference"):
+        raise RuntimeError(f"cli: {args.memory_mode} cannot use --strips")
+    if args.memory_mode in ("exact-low-vram", "reference"):
+        max_vram_mb = args.max_vram_mb
+        if max_vram_mb is not None and max_vram_mb <= 0:
+            raise RuntimeError(f"cli: --max-vram-mb must be positive, got {max_vram_mb}")
+        return False, max_vram_mb
+
     explicit_strips = bool(args.strips or args.max_vram_mb is not None)
-    if args.memory_mode == "exact-low-vram" and explicit_strips:
-        raise RuntimeError("cli: exact-low-vram cannot use --strips or --max-vram-mb")
-    if args.memory_mode == "reference" and explicit_strips:
-        raise RuntimeError("cli: reference memory mode cannot use --strips or --max-vram-mb")
     use_strips = bool(explicit_strips or args.memory_mode == "approx-low-vram")
     max_vram_mb = args.max_vram_mb
     if max_vram_mb is not None and max_vram_mb <= 0:
         raise RuntimeError(f"cli: --max-vram-mb must be positive, got {max_vram_mb}")
     return use_strips, max_vram_mb
+
+
+def _resolve_sd15_exact_plan(
+    args: argparse.Namespace,
+    *,
+    image_h: int,
+    image_w: int,
+    use_strips: bool,
+) -> ExactVRAMPlan | None:
+    if use_strips or args.model != "sd15":
+        return None
+    memory_mode = args.memory_mode or "reference"
+    if memory_mode == "approx-low-vram":
+        return None
+    max_vram_mb = args.max_vram_mb
+    if max_vram_mb is None and memory_mode != "exact-low-vram":
+        return None
+    return plan_exact_vram(
+        max_vram_mb=max_vram_mb,
+        memory_mode=memory_mode,
+        latent_h=image_h // 8,
+        latent_w=image_w // 8,
+    )
 
 
 def _validate_strips_flags(args: argparse.Namespace, *, stub: bool) -> None:
@@ -292,7 +327,7 @@ def _validate_image_size(args: argparse.Namespace) -> None:
         raise RuntimeError("cli: --steps must be positive")
 
 
-def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
+def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool, PipelineRunStats | None]:
     _validate_image_size(args)
     apply_checkpoint(args)
     adapter = get_adapter(args.model)
@@ -324,7 +359,7 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
                 seed=args.seed,
                 config=config,
                 device=device,
-            ), False
+            ), False, None
         pipeline = TextToImagePipeline(
             adapter,
             config=config,
@@ -333,7 +368,7 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
             require_native=require_native,
         )
         result = pipeline.run(prompt=args.prompt, seed=args.seed)
-        return result.image.unsqueeze(0), True
+        return result.image.unsqueeze(0), True, None
 
     if args.model == "flux":
         image_h = args.height or 1024
@@ -358,13 +393,23 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
             require_native=False,
         )
         result = pipeline.run(prompt=args.prompt, seed=args.seed)
-        return result.image.unsqueeze(0), True
+        return result.image.unsqueeze(0), True, None
 
     stub = resolve_use_stub(None, require_native=require_native)
     steps = args.steps or (4 if stub else 20)
     _validate_strips_flags(args, stub=stub)
     image_h = args.height or 512
     image_w = args.width or 512
+    exact_plan = None
+    try:
+        exact_plan = _resolve_sd15_exact_plan(
+            args,
+            image_h=image_h,
+            image_w=image_w,
+            use_strips=use_strips,
+        )
+    except VBudgetExceeded as exc:
+        raise RuntimeError(f"cli: {exc}") from exc
     config = TextToImageConfig(
         image_h=image_h,
         image_w=image_w,
@@ -373,7 +418,9 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
         num_steps=steps,
         use_strips=use_strips,
         max_vram_mb=max_vram_mb,
-        page_activations=args.memory_mode == "exact-low-vram",
+        page_activations=exact_plan.page_activations if exact_plan else False,
+        exact_vram_plan=exact_plan,
+        show_progress=not stub,
     )
     if args.model == "sd15" and not stub and not torch.cuda.is_available():
         raise RuntimeError("cli: sd15 native inference requires CUDA")
@@ -384,14 +431,28 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool]:
         use_stub=stub,
         require_native=require_native,
     )
-    result = pipeline.run(prompt=args.prompt, seed=args.seed)
-    return result.image.unsqueeze(0), stub
+    result, stats = pipeline.run_with_stats(prompt=args.prompt, seed=args.seed)
+    return result.image.unsqueeze(0), stub, stats
+
+
+def _print_run_stats(stats: PipelineRunStats | None) -> None:
+    if stats is None:
+        return
+    print(
+        f"generate: peak_allocated_mb={stats.peak_allocated_mb:.0f} "
+        f"peak_reserved_mb={stats.peak_reserved_mb:.0f}",
+        file=sys.stderr,
+    )
+    if stats.exact_vram_plan is not None:
+        for line in stats.exact_vram_plan.report_lines():
+            print(f"generate: {line}", file=sys.stderr)
 
 
 def run_capture_reference(args: argparse.Namespace) -> int:
     apply_run_mode(args)
     load_config()
-    image, _stub = run_pipeline(args)
+    image, _stub, stats = run_pipeline(args)
+    _print_run_stats(stats)
     tensor_bytes = tensor_to_f16_bytes(image)
     manifest = build_capture_manifest(
         model_id=args.model,
@@ -410,7 +471,7 @@ def run_capture_reference(args: argparse.Namespace) -> int:
 def run_generate(args: argparse.Namespace) -> int:
     apply_run_mode(args)
     load_config()
-    image, stub = run_pipeline(args)
+    image, stub, stats = run_pipeline(args)
     tensor_path = save_final_image_bytes(args.reference, tensor_to_f16_bytes(image))
     if not stub:
         from PIL import Image
@@ -421,9 +482,10 @@ def run_generate(args: argparse.Namespace) -> int:
         hwc = (chw.permute(1, 2, 0).numpy() * 255.0).astype("uint8")
         Image.fromarray(hwc).save(png_path)
         print(f"generate: wrote {png_path}")
-        if args.model == "sd15" and (args.strips or args.max_vram_mb is not None):
+        if args.model == "sd15" and (args.strips or args.memory_mode == "approx-low-vram"):
             budget = f", max_vram_mb={args.max_vram_mb}" if args.max_vram_mb else ""
             print(f"generate: sd15 strips mode{budget}", file=sys.stderr)
+        _print_run_stats(stats)
     print(f"generate: wrote {tensor_path}")
     return 0
 
@@ -448,7 +510,7 @@ def run_verify(args: argparse.Namespace) -> int:
         return 1
 
     reference_bytes = load_final_image_bytes(bundle_dir)
-    actual, _stub = run_pipeline(args)
+    actual, _stub, _stats = run_pipeline(args)
     actual = actual.cpu()
     reference = bytes_to_tensor(reference_bytes, tuple(manifest.output_shape))
     report = build_verify_context(paging_state={"reference": str(bundle_dir)}).to_failure_report()

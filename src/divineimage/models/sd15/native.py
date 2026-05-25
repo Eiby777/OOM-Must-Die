@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from transformers import CLIPTokenizer
 from divineimage.config.determinism import apply_global_flags
 from divineimage.engine.cfg_fusion import combine_noise_preds, split_batched_noise_preds
 from divineimage.models.protocol import AttentionConfig, ModelAdapter
+from divineimage.models.sd15.attention import attention_query_chunk_size
 from divineimage.models.sd15.checkpoint import (
     open_component_reader,
     resolve_checkpoint_paths,
@@ -20,7 +22,9 @@ from divineimage.models.sd15.checkpoint import (
 )
 from divineimage.models.sd15.clip import CLIPTextModel
 from divineimage.models.sd15.scheduler import DDIMScheduler as NativeDDIMScheduler
+from divineimage.models.sd15.exact_vram_planner import ExactVRAMPlan
 from divineimage.models.sd15.streaming import SD15StreamingRunner
+from divineimage.profiler.step_progress import StepProgress
 from divineimage.models.sd15.vae import SD15VAEDecoder, decode_latent, load_vae_weights
 from divineimage.models.sd15.weights import load_state_dict
 
@@ -146,6 +150,8 @@ class SD15Native:
         use_strips: bool = False,
         max_vram_mb: int | None = None,
         page_activations: bool = False,
+        exact_vram_plan: ExactVRAMPlan | None = None,
+        progress: StepProgress | None = None,
     ) -> torch.Tensor:
         """CFG denoising (batch=2 when use_strips=False), optionally via overlapping strips.
 
@@ -157,11 +163,20 @@ class SD15Native:
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
         scheduler = self._strips_scheduler if use_strips else self._scheduler
         scheduler.set_timesteps(steps, self.device)
+        plan = exact_vram_plan
+        if plan is not None:
+            page_activations = plan.page_activations
+            v_max_bytes = plan.v_max_bytes
+            attention_chunk = plan.attention_query_chunk_size
+        else:
+            v_max_bytes = max_vram_mb * 1024 * 1024 if max_vram_mb is not None else None
+            attention_chunk = None
         runner = SD15StreamingRunner(
             self.adapter,
             self._derived_unet,
             self.device,
             streaming=True,
+            v_max_bytes=v_max_bytes,
             latent_shape=tuple(latents.shape[-3:]),
             num_steps=steps,
             native_forward=True,
@@ -177,39 +192,45 @@ class SD15Native:
             stripper = StrippingDenoiser(runner, **kwargs)
 
         current = latents
-        for timestep in scheduler.timesteps:
-            t = int(timestep)
-            if use_strips:
-                assert stripper is not None
-                latent_input = scheduler.scale_model_input(current, t)
-                noise_pred_u = stripper.denoise_step(
-                    latent_input, timestep=t, encoder_hidden_states=uncond,
-                )
-                gc.collect()
-                torch.cuda.synchronize()
-                torch.cuda.empty_cache()
-                noise_pred_c = stripper.denoise_step(
-                    latent_input, timestep=t, encoder_hidden_states=cond,
-                )
-                guided = noise_pred_u + scale * (noise_pred_c - noise_pred_u)
-            else:
-                batched_latent = torch.cat([current, current], dim=0)
-                batched_latent = scheduler.scale_model_input(batched_latent, t)
-                context = torch.cat([uncond, cond], dim=0)
-                noise_pred = runner.run_unet_step(
-                    batched_latent,
-                    timestep=t,
-                    encoder_hidden_states=context,
-                )
-                pred_u, pred_c = split_batched_noise_preds(noise_pred)
-                guided = combine_noise_preds(pred_u, pred_c, scale).unsqueeze(0)
-            if use_strips:
-                prev = scheduler.step(guided.squeeze(0), t, current.squeeze(0))
-            else:
-                prev = scheduler.step(
-                    guided.squeeze(0), t, current.squeeze(0),
-                ).prev_sample
-            current = prev.unsqueeze(0)
+        timesteps = list(scheduler.timesteps)
+        if progress is not None:
+            progress.start(len(timesteps))
+        with attention_query_chunk_size(attention_chunk):
+            for _step_index, timestep in enumerate(timesteps):
+                t = int(timestep)
+                if use_strips:
+                    assert stripper is not None
+                    latent_input = scheduler.scale_model_input(current, t)
+                    noise_pred_u = stripper.denoise_step(
+                        latent_input, timestep=t, encoder_hidden_states=uncond,
+                    )
+                    gc.collect()
+                    torch.cuda.synchronize()
+                    torch.cuda.empty_cache()
+                    noise_pred_c = stripper.denoise_step(
+                        latent_input, timestep=t, encoder_hidden_states=cond,
+                    )
+                    guided = noise_pred_u + scale * (noise_pred_c - noise_pred_u)
+                else:
+                    batched_latent = torch.cat([current, current], dim=0)
+                    batched_latent = scheduler.scale_model_input(batched_latent, t)
+                    context = torch.cat([uncond, cond], dim=0)
+                    noise_pred = runner.run_unet_step(
+                        batched_latent,
+                        timestep=t,
+                        encoder_hidden_states=context,
+                    )
+                    pred_u, pred_c = split_batched_noise_preds(noise_pred)
+                    guided = combine_noise_preds(pred_u, pred_c, scale).unsqueeze(0)
+                if use_strips:
+                    prev = scheduler.step(guided.squeeze(0), t, current.squeeze(0))
+                else:
+                    prev = scheduler.step(
+                        guided.squeeze(0), t, current.squeeze(0),
+                    ).prev_sample
+                current = prev.unsqueeze(0)
+                if progress is not None:
+                    progress.step_done()
         return current.squeeze(0)
 
     def decode(self, latent: torch.Tensor) -> torch.Tensor:
@@ -225,6 +246,8 @@ class SD15Native:
         use_strips: bool = False,
         max_vram_mb: int | None = None,
         page_activations: bool = False,
+        exact_vram_plan: ExactVRAMPlan | None = None,
+        progress: StepProgress | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, bool]:
         """Return (image CHW float16 on CPU, latent CHW f16, text_encoder_evicted).
 
@@ -232,6 +255,8 @@ class SD15Native:
         Pass max_vram_mb to auto-tune strip window from a VRAM budget.
         """
         cond, uncond = self.encode_prompt(prompt)
+        if progress is not None:
+            print("text encode: done", file=sys.stderr, flush=True)
         evicted = self.evict_text_encoder()
         latents = self._init_latents(seed)
         latent = self.denoise(
@@ -243,6 +268,12 @@ class SD15Native:
             use_strips=use_strips,
             max_vram_mb=max_vram_mb,
             page_activations=page_activations,
+            exact_vram_plan=exact_vram_plan,
+            progress=progress,
         )
+        if progress is not None:
+            print("vae decode: running...", file=sys.stderr, flush=True)
         image = self.decode(latent).cpu()
+        if progress is not None:
+            print("vae decode: done", file=sys.stderr, flush=True)
         return image, latent.cpu(), evicted

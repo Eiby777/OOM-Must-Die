@@ -144,9 +144,58 @@ def test_exact_low_vram_rejects_strips(tmp_path: Path) -> None:
         )
 
 
+def test_exact_low_vram_accepts_max_vram_mb_stub(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    code = _run_cli(
+        [
+            "generate",
+            "--model",
+            "sd15",
+            "--prompt",
+            "cli-smoke",
+            "--seed",
+            "42",
+            "--reference",
+            str(bundle),
+            "--memory-mode",
+            "exact-low-vram",
+            "--max-vram-mb",
+            "3500",
+        ],
+    )
+    assert code == 0
+    assert (bundle / "final_image.f16").is_file()
+
+
+def test_exact_low_vram_rejects_impossible_budget(tmp_path: Path) -> None:
+    bundle = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="cannot fit"):
+        _run_cli(
+            [
+                "generate",
+                "--model",
+                "sd15",
+                "--prompt",
+                "cli-smoke",
+                "--seed",
+                "42",
+                "--reference",
+                str(bundle),
+                "--memory-mode",
+                "exact-low-vram",
+                "--max-vram-mb",
+                "512",
+                "--width",
+                "1024",
+                "--height",
+                "1024",
+            ],
+        )
+
+
 def test_reference_memory_mode_rejects_strips(tmp_path: Path) -> None:
     bundle = tmp_path / "out"
-    with pytest.raises(RuntimeError, match="reference memory mode cannot use --strips"):
+    with pytest.raises(RuntimeError, match="reference cannot use --strips"):
         _run_cli(
             [
                 "generate",

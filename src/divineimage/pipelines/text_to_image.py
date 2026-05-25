@@ -14,9 +14,11 @@ from divineimage.engine.cfg_fusion import (
 from divineimage.engine.runner import Engine
 from divineimage.models.protocol import ModelAdapter
 from divineimage.models.sd15.checkpoint import resolve_sd15_checkpoint
+from divineimage.models.sd15.exact_vram_planner import ExactVRAMPlan
 from divineimage.models.sd15.native import SD15Native, SD15NativeConfig
 from divineimage.pipelines.stub_policy import resolve_use_stub
 from divineimage.profiler.overlap import emit_overlap_record
+from divineimage.profiler.step_progress import StepProgress
 from divineimage.profiler.timings import StepTimings, TimingsProfiler
 from divineimage.vae.decoder import decode_tiled
 
@@ -28,6 +30,15 @@ def resolve_pipeline_stub(
 ) -> bool:
     """Public alias for CLI and tests."""
     return resolve_use_stub(explicit, require_native=require_native)
+
+
+@dataclass(frozen=True)
+class PipelineRunStats:
+    """Optional CUDA stats collected after a native SD 1.5 run."""
+
+    peak_allocated_mb: float
+    peak_reserved_mb: float
+    exact_vram_plan: ExactVRAMPlan | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +55,8 @@ class TextToImageConfig:
     use_strips: bool = False
     max_vram_mb: int | None = None
     page_activations: bool = False
+    exact_vram_plan: ExactVRAMPlan | None = None
+    show_progress: bool = False
 
 
 @dataclass
@@ -155,6 +168,21 @@ class TextToImagePipeline:
             return self._run_real(prompt=prompt, seed=seed)
         return self._run_stub(prompt=prompt, seed=seed)
 
+    def run_with_stats(self, *, prompt: str, seed: int) -> tuple[TextToImageResult, PipelineRunStats | None]:
+        if self._use_stub:
+            return self.run(prompt=prompt, seed=seed), None
+        if self.device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats(self.device)
+        result = self._run_real(prompt=prompt, seed=seed)
+        if self.device.type != "cuda":
+            return result, None
+        stats = PipelineRunStats(
+            peak_allocated_mb=torch.cuda.max_memory_allocated(self.device) / (1024 * 1024),
+            peak_reserved_mb=torch.cuda.max_memory_reserved(self.device) / (1024 * 1024),
+            exact_vram_plan=self.config.exact_vram_plan,
+        )
+        return result, stats
+
     def _run_real(self, *, prompt: str, seed: int) -> TextToImageResult:
         checkpoint = str(resolve_sd15_checkpoint())
         if self._native is None or self._native_checkpoint != checkpoint:
@@ -178,6 +206,8 @@ class TextToImagePipeline:
             use_strips=self.config.use_strips,
             max_vram_mb=self.config.max_vram_mb,
             page_activations=self.config.page_activations,
+            exact_vram_plan=self.config.exact_vram_plan,
+            progress=StepProgress() if self.config.show_progress else None,
         )
         return TextToImageResult(
             image=image,

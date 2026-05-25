@@ -2,12 +2,30 @@
 
 from __future__ import annotations
 
+import contextvars
 import math
 import os
+from contextlib import contextmanager
+from typing import Iterator
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+_query_chunk_override: contextvars.ContextVar[int | None] = contextvars.ContextVar(
+    "sd15_attention_query_chunk",
+    default=None,
+)
+
+
+@contextmanager
+def attention_query_chunk_size(chunk_size: int | None) -> Iterator[None]:
+    """Override query-chunk size for nested SD 1.5 attention calls."""
+    token = _query_chunk_override.set(chunk_size)
+    try:
+        yield
+    finally:
+        _query_chunk_override.reset(token)
 
 
 def quick_gelu(x: torch.Tensor) -> torch.Tensor:
@@ -39,6 +57,9 @@ def _query_chunk_size(
 ) -> int | None:
     if is_causal:
         return None
+    override = _query_chunk_override.get()
+    if override is not None:
+        return override if override > 0 else None
     forced = os.environ.get("DIVINEIMAGE_ATTENTION_QUERY_CHUNK")
     if forced:
         chunk = int(forced)
