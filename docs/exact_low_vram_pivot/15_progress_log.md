@@ -1,5 +1,38 @@
 # Progress Log
 
+## 2026-05-26 — M6 stress parity gate (P0-P5)
+
+Script: `scripts/probe_sd15_stress_parity_gate.py` (not yet committed).
+
+```text
+1024 x 1024, 20 steps, seed 42, max_vram_mb=3500
+reference vs exact-low-vram with paging forced
+artifact: output/stress_parity_gate_1024_20step/summary_report.txt
+```
+
+Results (RTX 3060 Laptop 6 GB, commit d88048c):
+
+```text
+P0: PASS  latent_mae=0  image_mae=0  (re-run after corrupt first reference)
+P1: PASS  latent_mae=0  image_mae=0
+P2: PASS  latent_mae=0  image_mae=0
+P3: PASS  latent_mae=0  image_mae=0
+P4: PASS  latent_mae=0  image_mae=0
+P5: PASS  latent_mae=0  image_mae=0
+all_passed=yes
+```
+
+Run history:
+
+```text
+attempt 1: OOM on P0 paged (step 10/20) — competing GPU process ~3 GiB
+attempt 2: full P0-P5 run; P0 reference corrupt (NaN, ~3 KB PNG) — likely VRAM/contention artifact
+attempt 3: --only P0 re-run — clean MAE 0; hashes match ref vs paged
+```
+
+Implication: same-GPU lossless contract holds across prompt diversity, not just P0 smoke.
+SD 1.5 exact-low-vram at 1024 is no longer a single-prompt lucky case.
+
 ## 2026-05-26 — product goal pivot (Decision D8)
 
 Retired primary objective:

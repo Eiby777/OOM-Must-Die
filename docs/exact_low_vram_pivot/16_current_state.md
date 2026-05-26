@@ -377,6 +377,17 @@ north star = lossless diffusion for any VRAM, then SDXL / other families
 gold/forensic 4090 = closed as architecture validation; optional verify anchor only
 ```
 
+**M6 stress gate (2026-05-26):**
+
+```text
+scripts/probe_sd15_stress_parity_gate.py
+output/stress_parity_gate_1024_20step/
+P0-P5 at 1024 x 20: all PASS, latent/image MAE 0 (reference vs paging forced)
+peak ~2846 MB ref / ~2806 MB paged; ~17-19 s/step
+```
+
+SD 1.5 same-stack contract validated beyond single smoke prompt.
+
 ## Two separate cross-GPU problems
 
 Evidence supports treating these as independent issues:

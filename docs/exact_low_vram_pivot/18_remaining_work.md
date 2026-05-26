@@ -39,6 +39,8 @@ CLI peak VRAM + plan reporting
 denoise progress bar on native runs
 float probe parity (reference.f16 vs paged.f16)
 512 x 512 x 20 steps paging parity validated (MAE 0)
+M6 stress prompts P0-P5 at 1024 x 20 — all PASS (MAE 0, paging forced)
+scripts/probe_sd15_stress_parity_gate.py — written, not yet committed
 ```
 
 ## Biggest missing proof
@@ -94,13 +96,24 @@ local vs gold cross-GPU — CLOSED as non-goal (D8); gold remains verify anchor 
 pinned step-0 + block localize probes — DONE (Outcome A)
 ```
 
-**Engineering focus now:**
+**Engineering focus now (post-M6):**
 
 ```text
-1. Harden --max-vram-mb / planner across resolutions and models
-2. Optional --init-latent-path for verify/regression against gold bundles
-3. SDXL — same lossless same-stack contract
-4. Generalize stream / page / chunk toolkit to other diffusion architectures
+1. Commit M6 gate script + doc updates; optional CI/local gate hook
+2. SDXL scaffold — same lossless same-stack contract (M9)
+3. Harden --max-vram-mb / planner across resolutions and models
+4. Optional --init-latent-path for verify/regression against gold bundles
+5. Generalize stream / page / chunk toolkit to other diffusion architectures
+```
+
+SD 1.5 exact path status:
+
+```text
+M5 (512 exact-low-vram): done
+M6 (stress prompts): done (P0-P5, 1024 x 20)
+M7 (gold/forensic): closed as cross-GPU non-goal
+M8 (1024 resolution): done as part of parity + stress gates
+M9 (SDXL): next major milestone
 ```
 
 Known hashes:
@@ -236,26 +249,26 @@ If 20-step 512 is still noise:
 bug in scheduler/model/VAE/UNet parity
 ```
 
-## Need scheduler unification
+## Scheduler unification — DONE for exact mode (2026-05-26)
 
-Current risk:
-
-```text
-normal path may use diffusers scheduler
-strips path uses native scheduler
-```
-
-For exact mode:
+Audit (`src/divineimage/models/sd15/native.py`):
 
 ```text
-reference and exact-low-vram must use same scheduler code
+scheduler = self._strips_scheduler if use_strips else self._scheduler
+_strips_scheduler → native DDIM (approx / --strips only)
+_scheduler → diffusers DDIMScheduler.from_pretrained
 ```
 
-Long-term:
+CLI blocks `--strips` with `reference` and `exact-low-vram` (`cli.py`).
+
+Conclusion:
 
 ```text
-native scheduler should match diffusers exactly or both paths use diffusers for proof
+reference, exact-low-vram, and M6 stress probes use diffusers scheduler only
+strips / approx-low-vram remain on native scheduler (separate product path)
 ```
+
+Long-term (approx only): native scheduler should match diffusers or strips path should call diffusers for proof runs.
 
 ## Need CFG decision
 

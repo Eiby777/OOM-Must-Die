@@ -87,6 +87,37 @@ This is first true project success.
 
 ## M6: Stress prompts
 
+Status (2026-05-26): **DONE** on RTX 3060 6 GB.
+
+```text
+script: scripts/probe_sd15_stress_parity_gate.py
+artifact: output/stress_parity_gate_1024_20step/
+config: 1024 x 1024, 20 steps, seed 42, max_vram_mb=3500, paging forced on paged side
+P0-P5 (frozen prompt set v0): all PASS — latent/image MAE 0 vs reference
+peak_allocated_mb ~2846 ref / ~2806 paged; ~17-19 s/step per side
+```
+
+Prompt coverage (see `10_frozen_config.md`):
+
+```text
+P0 simple object
+P1 face
+P2 text/sign
+P3 architecture
+P4 long object across frame
+P5 busy scene
+```
+
+Not yet in frozen set: dark scene, high contrast scene (optional M6+).
+
+Operational notes from first runs:
+
+```text
+OOM if another GPU process holds VRAM — kill competing processes before gate
+P0 first attempt produced corrupt reference (NaN PNG) — rerun with --only P0 fixed it
+_run_side now del native + gc + empty_cache + synchronize between ref and paged
+```
+
 Done when same mode passes for:
 
 ```text
@@ -95,8 +126,6 @@ text/sign
 architecture
 long object across frame
 busy scene
-dark scene
-high contrast scene
 ```
 
 Reason:

@@ -25,12 +25,14 @@ Do not block progress on 3060 vs 4090 hash match — that is expected machine di
 Help build:
 
 ```text
-SD 1.5 exact-low-vram at 512 and 1024
+SD 1.5 exact-low-vram at 512 and 1024 — DONE (parity + M6 stress P0-P5)
 no strips
 same-stack lossless vs reference (MAE 0)
 lower peak VRAM via stream / page / chunk
-then SDXL with same contract
+then SDXL with same contract — NEXT
 ```
+
+M6 gate: `scripts/probe_sd15_stress_parity_gate.py` → `output/stress_parity_gate_1024_20step/`.
 
 ## First code areas to inspect
 
