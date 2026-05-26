@@ -15,9 +15,10 @@ from lib.checkpoint_fingerprint import fingerprint_checkpoint  # noqa: E402
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--checkpoint", type=Path, default=None)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    payload = fingerprint_checkpoint()
+    payload = fingerprint_checkpoint(args.checkpoint)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"fingerprint: wrote {args.output}")
