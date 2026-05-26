@@ -1,6 +1,8 @@
 # Generalizing To Other Text-To-Image Diffusion Models
 
-Goal: know what must exist before this architecture supports SDXL, Flux, SD3, etc.
+Goal: **lossless full-frame inference at any VRAM** — same contract as SD 1.5, generalized to SDXL, Flux, SD3, etc.
+
+Cross-machine bit-exact is not required when generalizing; same-stack lossless is.
 
 ## Core idea that generalizes
 

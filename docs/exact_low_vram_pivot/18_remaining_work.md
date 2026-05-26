@@ -2,17 +2,24 @@
 
 This is what is still missing to fulfill the full objective.
 
-## Objective
+## Objective (updated 2026-05-26)
 
 User goal:
 
 ```text
-small GPU produces same final image as big GPU
-no quantization
-no distillation
-no strips in exact mode
-time cost is acceptable
+lossless diffusion inference on any VRAM budget
+full-frame exact math — no strips, no quant, no distill in exact mode
+exact-low-vram matches reference on the SAME GPU/stack (MAE 0)
+time cost acceptable; peak VRAM is the constraint being solved
 ```
+
+Retired as primary goal:
+
+```text
+small GPU produces bit-exact / hash-exact same output as big GPU on different machine
+```
+
+Reason: forensic probes show machine-specific fp16/RNG behavior (D8). Architecture (paging, chunking) is validated same-GPU.
 
 ## What is already done
 
@@ -83,26 +90,17 @@ fix chunked SDPA fp16 path — DONE (commit 9d4a4ff)
 local chunked vs local full SDPA — DONE (MATCH step 0, 512 and 1024)
 local parity gate post-fix — DONE (output/local_parity_gate_1024_20step_sdpa_fix/, ref vs paged MAE 0)
 second 4090 forensic recapture vs old gold — DONE (MATCH, MAE 0)
-local vs gold cross-GPU — OPEN (init_latent + UNet drift with pinned inputs)
-pinned step-0 forensic probe — DONE (scripts/probe_sd15_forensic_pinned_step0.py)
+local vs gold cross-GPU — CLOSED as non-goal (D8); gold remains verify anchor only
+pinned step-0 + block localize probes — DONE (Outcome A)
 ```
 
-**Pinned step-0 result (3060, forensic init+embeddings loaded):**
+**Engineering focus now:**
 
 ```text
-MATCH: input_latent, scaled_model_input, prompt_embeds, negative_prompt_embeds
-DRIFT: noise_pred_uncond/cond/guided, post_scheduler_latent
-artifacts: output/forensic_pinned_step0_full_pin_sdpa/
-           output/forensic_pinned_step0_full_pin_chunk1024/
-```
-
-**Next step to close cross-GPU gap:**
-
-```text
-1. Portable init_latent (CPU RNG or --init-latent-path) — required for clean seed-based tests.
-2. Pinned UNet MAE at step 0 — DONE (~1e-4 uncond/cond; ~1e-3 guided); hash still DRIFT.
-3. UNet block/layer probe with pinned inputs — find first layer where MAE exceeds tolerance.
-4. Product contract: exact same-GPU; verify mode with pinned latent + MAE tolerance; bit-exact cross-GPU opt-in only.
+1. Harden --max-vram-mb / planner across resolutions and models
+2. Optional --init-latent-path for verify/regression against gold bundles
+3. SDXL — same lossless same-stack contract
+4. Generalize stream / page / chunk toolkit to other diffusion architectures
 ```
 
 Known hashes:

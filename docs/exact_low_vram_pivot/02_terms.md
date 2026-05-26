@@ -25,7 +25,9 @@ load next block
 reload activation when consumer needs it
 ```
 
-Output must match reference.
+Output must match reference **on the same GPU and stack**.
+
+Cross-machine hash or byte match is not required (see `13_decision_log.md` D8).
 
 ## Approx low VRAM path
 
@@ -35,39 +37,33 @@ This can be useful.
 This can make good images.
 But this is not pixel perfect contract.
 
-## Pixel perfect
+## Pixel perfect / lossless (same stack)
 
-User-facing meaning:
-
-```text
-final 8-bit image pixels match reference image
-```
-
-Strong engineering forms:
+Engineering meaning on **one machine**:
 
 ```text
-latent MAE near zero
-final float image near zero diff
-final 8-bit image no pixel diff
-byte-identical tensor on same GPU if possible
+final float/latent MAE 0 (or documented tolerance for verify vs external anchor)
+full-frame math unchanged — no strips, no quant, no distill
 ```
 
-Do not confuse these.
+User-facing: visually identical output from exact-low-vram vs reference on their GPU.
 
-Byte-identical is hardest.
-Pixel-perfect final image is main product promise.
+Cross-machine: do **not** call hash drift a product failure. Different GPUs have different fp16/RNG behavior (forensic evidence 2026-05-26).
 
 ## Bit exact
 
-Tensor bytes are same.
+Tensor bytes are identical.
 
-Hard because CUDA kernels can use different order.
+Scope today:
 
-Same GPU can maybe do it.
-Different GPU may not.
+```text
+same GPU + same stack  →  target for exact mode (achieved SD 1.5 512/1024)
+different GPU          →  NOT a product target; use verify mode with MAE if comparing anchors
+```
 
-Use bit exact as inner debug goal.
-Use final pixel match as user goal.
+Use bit exact as inner debug gate on one stack.
+Use lossless same-stack as product promise.
+Use gold/forensic bundles as optional external anchors, not parity contracts.
 
 ## Strips
 

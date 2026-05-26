@@ -4,27 +4,32 @@ You are next AI.
 
 Important: do not move goal.
 
-## Current decision
+## Current decision (updated 2026-05-26)
 
-Project pivot:
+Product goal:
 
 ```text
-exact low VRAM is main path
-strips are approximate side path
+lossless exact-low-vram on the SAME GPU/stack — main path
+strips = approximate side path
+cross-machine bit-exact = NOT a target (Decision D8)
+north star = lossless diffusion for all VRAM sizes, then generalize models
 ```
 
 Do not argue that strips can be pixel perfect.
 They cannot, because they change attention context.
+
+Do not block progress on 3060 vs 4090 hash match — that is expected machine difference.
 
 ## Your job
 
 Help build:
 
 ```text
-SD 1.5 512 exact-low-vram
+SD 1.5 exact-low-vram at 512 and 1024
 no strips
-same final image as reference
-lower peak VRAM
+same-stack lossless vs reference (MAE 0)
+lower peak VRAM via stream / page / chunk
+then SDXL with same contract
 ```
 
 ## First code areas to inspect

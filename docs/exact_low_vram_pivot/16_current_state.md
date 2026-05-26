@@ -1,8 +1,18 @@
 # Current State
 
-Date: 2026-05-26 (updated after forensic 4090 recapture, commit `418e5a5`).
+Date: 2026-05-26 (goal pivot: lossless same-stack, not cross-machine bit-exact — see `01_mission.md` D8).
 
 This is real state after implementation and GPU probes.
+
+## Product goal (pivot 2026-05-26)
+
+```text
+OLD (retired): small GPU bit-exact / hash-exact same output as 24 GB GPU
+NEW: lossless diffusion inference for any VRAM — same model & math, full frame, no strips
+     exact on SAME machine/stack; cross-machine differences are expected GPU/stack behavior
+```
+
+Forensic 4090 work is **closed** as architecture validation — not a failed parity sprint.
 
 ## Main result
 
@@ -358,15 +368,13 @@ full-frame SD 1.5 with chunked full-context attention
 
 Paging preserves this path (MAE 0).
 
-Product promise vs **gold** (real full SDPA on large GPU):
+Product promise (2026-05-26 pivot):
 
 ```text
-Same GPU: met (chunked = full SDPA, paging MAE 0).
-4090 gold: reproducible across 4090 runs (forensic vs old gold MAE 0).
-Cross GPU (3060 vs 4090): NOT met — root cause narrowed:
-  1) CUDA seed init_latent not portable (primary for seed=42 runs)
-  2) UNet noise_pred drifts even with pinned 4090 init_latent and embeddings
-Next: quantify pinned UNet noise_pred MAE and identify first differing UNet block/layer.
+exact mode = lossless full-frame on SAME GPU/stack (MAE 0 vs reference) — MET for SD 1.5 512/1024
+NOT promised = bit-exact / hash-exact across different machines (retired — D8)
+north star = lossless diffusion for any VRAM, then SDXL / other families
+gold/forensic 4090 = closed as architecture validation; optional verify anchor only
 ```
 
 ## Two separate cross-GPU problems
@@ -403,11 +411,21 @@ gold / forensic verification:
   4090 gold reproducible — CLOSED
 
 bit-exact cross-GPU fp16:
-  not currently guaranteed; hash-exact fails even with pinned inputs
-  would need fp32/CPU/deterministic backend proof per layer, or accepted tolerance
+  NOT a product target — block localize Outcome A (first drift at unet.conv_in)
+  see output/unet_block_localize_pinned/ and scripts/probe_sd15_unet_block_localize.py
 
 recommended contracts:
   exact mode     = same math/path, reproducible within stack
   verify mode    = pinned init_latent.f16 + MAE/tolerance vs gold/forensic
-  bit-exact GPU  = explicit opt-in only if cheaper deterministic path is proven
+  bit-exact GPU  = same-GPU hash exact only; cross-GPU uses MAE tolerance
+```
+
+## UNet block localize — investigation closed
+
+```text
+scripts/probe_sd15_unet_block_localize.py
+output/unet_block_localize_pinned/
+first_gpu_fp16_vs_cpu_fp32_drift_block=unet.conv_in  mae=0.00006658
+gpu_vs_forensic_4090_noise_pred_uncond_mae=0.00009501
+outcome=Outcome A — generic fp16 from first conv; native block path not the root cause
 ```

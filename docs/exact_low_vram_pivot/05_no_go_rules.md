@@ -66,13 +66,15 @@ SSIM or LPIPS later
 edge heatmap for tiled parts
 ```
 
-## Do not call cross-GPU byte mismatch a failure too early
+## Do not treat cross-GPU hash mismatch as product failure
 
-Different GPU can produce tiny math order drift.
+Cross-machine fp16/RNG differences are expected (forensic 2026-05-26, Decision D8).
 
-Use same-GPU byte tests first.
-
-Use cross-GPU final image pixel tests later.
+```text
+Do not block exact-low-vram on 3060 vs 4090 sha256 match.
+Do use same-GPU MAE 0 gates for exact mode.
+Gold/forensic on large GPUs = optional regression anchors, not parity contracts.
+```
 
 ## Do not trust VRAM formula only
 

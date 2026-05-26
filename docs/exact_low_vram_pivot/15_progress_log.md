@@ -1,5 +1,25 @@
 # Progress Log
 
+## 2026-05-26 — product goal pivot (Decision D8)
+
+Retired primary objective:
+
+```text
+bit-exact / hash-exact inference across different GPUs (e.g. 3060 vs 4090)
+```
+
+New primary objective:
+
+```text
+lossless diffusion inference for any VRAM budget
+same model, full frame, no strips, no quant — exact on SAME machine/stack
+generalize to SDXL and other diffusion families after SD 1.5 is boring
+```
+
+Evidence for pivot: forensic 4090 reproducibility, pinned probes, UNet block localize Outcome A (`unet.conv_in`).
+
+Cross-machine differences are **machine/stack behavior** (fp16, RNG), not paging/chunking architecture bugs.
+
 ## 2026-05-25
 
 Real SD 1.5 probe on RTX 3060 Laptop 6 GB.
@@ -430,4 +450,14 @@ post_scheduler:     mae=0.00033705  max_diff=0.00976562
 
 Implication: fixing init_latent portability alone will not yield hash-exact cross-GPU;
 verify mode should use MAE/tolerance, not sha256-only gates, unless a deterministic backend is added.
+
+### UNet block localize — Outcome A (`scripts/probe_sd15_unet_block_localize.py`)
+
+```text
+output/unet_block_localize_pinned/
+pinned forensic uncond input, GPU fp16 vs CPU fp32 reference
+first drift block: unet.conv_in (mae=0.00006658)
+gpu vs forensic 4090 noise_pred_uncond mae=0.00009501
+conclusion: generic fp16/cuDNN from first conv — close bit-exact cross-GPU fp16 pursuit
+product: verify mode with MAE tolerance; exact mode same-GPU only
 ```

@@ -103,25 +103,25 @@ Reason:
 
 Avoid lucky single prompt.
 
-## M7: 24 GB reference compare
+## M7: Gold / forensic anchor (cross-machine parity retired)
 
-Status (2026-05-26, after forensic 4090 capture):
+Status (2026-05-26):
 
 ```text
-gold reference captured on RTX 4090 (project anchor)
-4090 forensic re-run reproduces gold bit-exact (MAE 0)
+gold + forensic 4090 captured — reproducible on second 4090 (MAE 0 vs old gold)
 same-GPU exactness on 3060: DONE (chunked = full SDPA, paging MAE 0)
-cross-GPU vs gold: NOT DONE — init_latent differs at seed=42; UNet drifts with pinned inputs
+cross-machine bit-exact: CLOSED as non-goal (Decision D8, Outcome A at unet.conv_in)
 ```
 
 Done when:
 
 ```text
-cross-GPU parity vs gold meets final pixel contract, OR
-product accepts documented cross-GPU tolerance with evidence
+same-GPU lossless path proven  — DONE for SD 1.5 512/1024
+forensic evidence documents why cross-machine hash match is not pursued  — DONE
+product docs reflect new north star (lossless for all VRAM)  — DONE
 ```
 
-Next: portable init_latent / CPU RNG; pinned step-0 UNet MAE study (`probe_sd15_forensic_pinned_step0.py`).
+Optional later: `--init-latent-path` / verify mode MAE vs gold for regression on large GPUs.
 
 ## M8: Bigger resolution
 

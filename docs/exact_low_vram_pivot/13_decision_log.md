@@ -108,3 +108,30 @@ Parity probes must force paging explicitly when testing the pager.
 exact-low-vram without --max-vram-mb still always pages.
 ```
 
+## D8: Cross-machine bit-exact is not the product goal
+
+Decision (2026-05-26, after forensic 4090 + pinned probes + UNet block localize Outcome A):
+
+```text
+Do NOT promise bit-exact or hash-exact inference across different GPUs/machines.
+Promise lossless exact-low-vram on the SAME machine/stack.
+North star: lossless diffusion inference for all VRAM sizes, then generalize model families.
+```
+
+Reason:
+
+```text
+init_latent from CUDA seed is not portable across GPU classes (3060 vs 4090).
+UNet fp16 drift appears at unet.conv_in even with pinned inputs — generic fp16/cuDNN/arch.
+Paging, chunked attention, and native block path are validated same-GPU (MAE 0).
+The gap is machine/stack physics, not a fixable bug in our memory architecture.
+```
+
+Product contract:
+
+```text
+exact mode   = lossless full-frame, reproducible within one stack
+verify mode  = optional MAE vs gold/forensic anchor (not hash-exact cross-machine)
+retired      = "small GPU same bytes as 24 GB GPU" as primary objective
+```
+
