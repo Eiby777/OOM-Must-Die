@@ -130,7 +130,13 @@ def load_vae_weights(
 ) -> None:
     """Load decoder weights from a diffusers-layout VAE safetensors reader."""
     state = load_state_dict(reader, device=device)
-    decoder_state = {k.removeprefix("decoder."): v for k, v in state.items() if k.startswith("decoder.")}
+    decoder_state: dict[str, torch.Tensor] = {}
+    for key, value in state.items():
+        if not key.startswith("decoder."):
+            continue
+        trimmed = key.removeprefix("decoder.")
+        trimmed = trimmed.replace("attentions.0.to_out.0.", "attentions.0.to_out.")
+        decoder_state[trimmed] = value
     missing, unexpected = model.decoder.load_state_dict(decoder_state, strict=False)
     if missing:
         raise RuntimeError(f"sdxl/vae: missing decoder weights: {missing[:5]}")
