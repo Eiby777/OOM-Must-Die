@@ -50,6 +50,9 @@ def _validate_attention_config(config: AttentionConfig) -> None:
         raise ValueError("sdxl/native: attention must be deterministic for FR-13")
 
 
+_OPTIONAL_BUFFER_KEYS = frozenset({"text_model.embeddings.position_ids"})
+
+
 def _load_module_state(
     module: torch.nn.Module,
     reader: SafetensorsReader,
@@ -59,6 +62,7 @@ def _load_module_state(
 ) -> None:
     state = load_state_dict(reader, device=torch.device("cpu"), prefix=prefix)
     missing, unexpected = module.load_state_dict(state, strict=False)
+    missing = [key for key in missing if key not in _OPTIONAL_BUFFER_KEYS]
     if missing:
         raise RuntimeError(
             f"sdxl/native: missing weights for {type(module).__name__}: {missing[:5]}",
