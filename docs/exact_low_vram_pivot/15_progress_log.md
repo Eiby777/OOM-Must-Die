@@ -251,3 +251,13 @@ chunk=0 at 1024 on 6 GB:                     OOM (expected)
 Chunked full-context attention **does not** match full PyTorch SDPA final pixels at 1024.
 Paging is validated. Next: per-step drift vs `step_hashes.jsonl` (`scripts/probe_sd15_step_divergence.py`).
 
+### Step-0 breakdown (`scripts/probe_sd15_step0_breakdown.py`)
+
+```text
+first drift: step 0 (timestep 951) — not slow accumulation
+init latent: identical chunked vs full SDPA (same seed)
+noise_pred_guided: DIFFERS chunked vs full at 1024 and at 512
+verdict: UNet / attention (_chunked_sdpa vs torch MATH SDPA), not scheduler
+1024 full SDPA single-step fits on 6 GB; 20-step full path still needs 48 GB
+```
+
