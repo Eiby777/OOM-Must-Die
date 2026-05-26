@@ -30,6 +30,24 @@ bundle checksums
 comparison against old gold if available
 ```
 
+After capture, compare locally:
+
+```bash
+uv run python scripts/sd15_forensic_reference/compare_forensic_vs_gold.py \
+  --forensic-dir output/sd15_forensic_reference_20260526_025745 \
+  --gold-dir output/gold_reference_sd15_1024_20step
+```
+
+Pin forensic tensors on 3060 and run step 0:
+
+```bash
+uv run python scripts/probe_sd15_forensic_pinned_step0.py \
+  --forensic-dir output/sd15_forensic_reference_20260526_025745 \
+  --init-latent forensic \
+  --embeddings forensic \
+  --attention-query-chunk 0
+```
+
 ## Quick Start
 
 On the rented 4090 machine:

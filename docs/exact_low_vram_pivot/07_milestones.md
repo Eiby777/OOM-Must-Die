@@ -105,12 +105,13 @@ Avoid lucky single prompt.
 
 ## M7: 24 GB reference compare
 
-Status (2026-05-26, after `9d4a4ff`):
+Status (2026-05-26, after forensic 4090 capture):
 
 ```text
 gold reference captured on RTX 4090 (project anchor)
+4090 forensic re-run reproduces gold bit-exact (MAE 0)
 same-GPU exactness on 3060: DONE (chunked = full SDPA, paging MAE 0)
-cross-GPU vs gold: NOT DONE (image MAE ~0.066 on 3060, unchanged post-fix)
+cross-GPU vs gold: NOT DONE — init_latent differs at seed=42; UNet drifts with pinned inputs
 ```
 
 Done when:
@@ -120,7 +121,7 @@ cross-GPU parity vs gold meets final pixel contract, OR
 product accepts documented cross-GPU tolerance with evidence
 ```
 
-Next probe: reproduce local config on 4090 (Vast) and compare to gold on same GPU class.
+Next: portable init_latent / CPU RNG; pinned step-0 UNet MAE study (`probe_sd15_forensic_pinned_step0.py`).
 
 ## M8: Bigger resolution
 

@@ -38,18 +38,23 @@ float probe parity (reference.f16 vs paged.f16)
 
 ~~Need compare against big GPU reference.~~ **Gold captured 2026-05-26.**
 
+~~Need prove gold is reproducible.~~ **Done with second RTX 4090 forensic run.**
+
 Question:
 
 ```text
 Does chunked full-context attention produce same final image as full PyTorch SDPA?
 ```
 
-**Answer (revised after `9d4a4ff`):**
+**Answer (revised after `9d4a4ff` and forensic 4090 recapture):**
 
 ```text
 Same GPU (3060): YES — chunk=1024 matches full MATH SDPA; paging MAE 0.
 Cross GPU (3060 vs 4090 gold): NO — image MAE 0.06575440, latent MAE 0.34116158 (unchanged post-fix).
 Paging, CFG mode, and chunking are ruled out as causes of the cross-GPU gap.
+Gold reproducibility: YES — second 4090 forensic bundle matches old gold exactly.
+Seed-based first visible differing tensor vs local evidence: init_latent.
+Pinned-input first visible differing tensor: noise_pred_uncond.
 ```
 
 Gold bundle:
@@ -57,6 +62,15 @@ Gold bundle:
 ```text
 output/gold_reference_sd15_1024_20step/
 scripts/gold_reference/  (48 GB GPU, batched full SDPA)
+checkpoint combined_sha256: e574c5c0acd147c08d0def67a0c99597bf23bfbf88d306cbada6be8136a8953c
+```
+
+Forensic 4090 bundle:
+
+```text
+output/sd15_forensic_reference_20260526_025745/
+scripts/sd15_forensic_reference/
+forensic vs old gold: first_drift=None, latent MAE 0, image MAE 0
 checkpoint combined_sha256: e574c5c0acd147c08d0def67a0c99597bf23bfbf88d306cbada6be8136a8953c
 ```
 
@@ -68,16 +82,37 @@ compare per-step latent hash vs gold — DONE (first drift step 0, all 20 steps)
 fix chunked SDPA fp16 path — DONE (commit 9d4a4ff)
 local chunked vs local full SDPA — DONE (MATCH step 0, 512 and 1024)
 local parity gate post-fix — DONE (output/local_parity_gate_1024_20step_sdpa_fix/, ref vs paged MAE 0)
-local vs gold cross-GPU — OPEN
+second 4090 forensic recapture vs old gold — DONE (MATCH, MAE 0)
+local vs gold cross-GPU — OPEN (init_latent + UNet drift with pinned inputs)
+pinned step-0 forensic probe — DONE (scripts/probe_sd15_forensic_pinned_step0.py)
+```
+
+**Pinned step-0 result (3060, forensic init+embeddings loaded):**
+
+```text
+MATCH: input_latent, scaled_model_input, prompt_embeds, negative_prompt_embeds
+DRIFT: noise_pred_uncond/cond/guided, post_scheduler_latent
+artifacts: output/forensic_pinned_step0_full_pin_sdpa/
+           output/forensic_pinned_step0_full_pin_chunk1024/
 ```
 
 **Next step to close cross-GPU gap:**
 
 ```text
-Run same frozen config on Vast RTX 4090 with scripts/gold_reference/ or probe parity gate.
-Compare output to gold bundle on same machine class.
-If match: 3060-specific fp16 / driver / torch drift — decide product tolerance or determinism flags.
-If mismatch: isolate text encode, init latents, or scheduler path vs gold capture.
+1. Portable init_latent generation (CPU RNG) or --init-latent-path for exact mode / probes.
+2. Quantify UNet noise_pred MAE (3060 vs 4090) with pinned inputs.
+3. Find first differing UNet block/layer with pinned init+embeddings.
+4. Decide whether remaining cross-GPU drift is product-tolerated or requires fp32 / alternate deterministic path.
+```
+
+Known hashes:
+
+```text
+4090 forensic init_latent:
+  d904c5b745a219a602eeb6fabc2e27c8cb7a3130eecd314f4bdcde287869aab8
+
+previous local 3060 init_latent:
+  8989335a3be3d867e251d24d4c01dd49e8ad7954948664c8bf4a0236a6d0f0cf
 ```
 
 ## `--max-vram-mb` for exact mode — DONE
@@ -174,6 +209,9 @@ CLI exact-low-vram 1024 smoke if checkpoint/GPU available
 reference artifact compare — gold anchor captured; local vs gold MAE ~0.066 at 1024
 step divergence vs gold — scripts/probe_sd15_step_divergence.py
 planner unit tests — done (tests/tier1/test_exact_vram_planner.py)
+local 3060 load fixed init_latent.f16 from forensic 4090 and compare step0 tensors — done
+NEW: choose portable init latent contract (CPU RNG or saved latent artifact) for exact-reference tests
+NEW: pinned-input UNet block/layer divergence probe
 ```
 
 Some must be slow/gpu.
@@ -283,4 +321,3 @@ Could later move to:
 scripts/bench_exact_low_vram.py
 scripts/compare_paging_vs_reference.py
 ```
-

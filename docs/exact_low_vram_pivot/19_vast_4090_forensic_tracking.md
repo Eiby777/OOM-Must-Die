@@ -1260,6 +1260,49 @@ Old gold does not currently include init_latent or noise_pred hashes.
 The new Vast run must add them.
 ```
 
+## 2026-05-26 — Forensic run results
+
+Bundle:
+
+```text
+output/sd15_forensic_reference_20260526_025745/
+```
+
+Validation:
+
+```text
+forensic vs old gold: first_drift=None, latent_mae=0, image_mae=0
+checkpoint combined_sha256: e574c5c0... (match)
+git at capture: 418e5a5 (dirty VM scripts only)
+```
+
+3060 vs 4090 tensor comparison (seed=42):
+
+| Tensor | 4090 forensic | 3060 local | Match |
+|--------|---------------|------------|-------|
+| init_latent | d904c5b7... | 8989335a... | NO |
+| prompt_embeds | 263506f6... | (local differs when not pinned) | — |
+| noise_pred_guided step0 | 46e6e56a... | d6d56970... | NO |
+| post_scheduler step0 | 1d7632e2... | 2d174025... | NO |
+
+Pinned step-0 on 3060 (`scripts/probe_sd15_forensic_pinned_step0.py`):
+
+```text
+--init-latent forensic --embeddings forensic
+  input_latent, scaled_model_input, prompt/negative embeds: MATCH 4090
+  noise_pred_uncond/cond/guided, post_scheduler: DRIFT on 3060
+  chunk=0 and chunk=1024: identical local noise_pred (same-machine exactness holds)
+```
+
+Conclusion:
+
+```text
+Case C confirmed for seed runs: init_latent differs 3060 vs 4090.
+Case E also present: UNet noise_pred differs even with pinned init+text on 3060.
+Gold is trustworthy. Low-VRAM local path is trustworthy on same GPU.
+Cross-GPU exactness requires RNG portability work and UNet drift assessment.
+```
+
 ## Final Rule
 
 The goal of the next 4090 rental is not to prove success by producing a nice image.

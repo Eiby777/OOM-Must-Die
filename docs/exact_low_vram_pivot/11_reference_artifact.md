@@ -94,6 +94,68 @@ It matches gold within ~0.001 image MAE.
 Local 3060 chunked path matches local full MATH SDPA (commit `9d4a4ff`).
 Cross-GPU vs gold: image MAE ~0.066 (post-fix unchanged) — see `16_current_state.md`.
 
+## Forensic 4090 recapture
+
+**Forensic anchor:** `output/sd15_forensic_reference_20260526_025745/` from
+`scripts/sd15_forensic_reference/`.
+
+Captured on a second RTX 4090 after commit `418e5a5`.
+
+Result:
+
+```text
+forensic 4090 vs old gold:
+  first_drift=None
+  latent MAE 0
+  image MAE 0
+```
+
+This proves:
+
+```text
+old gold is reproducible
+checkpoint is correct
+config is correct
+the first 4090 capture was not corrupt
+```
+
+Forensic bundle adds data missing from old gold:
+
+```text
+rng/init_latent.f16
+text_encoder/prompt_embeds.f16
+text_encoder/negative_prompt_embeds.f16
+step0/noise_pred_uncond.f16
+step0/noise_pred_cond.f16
+step0/noise_pred_guided.f16
+step0/post_scheduler_latent.f16
+steps/step_hashes.jsonl
+final/reference_latent.f16
+final/reference.f16
+manifest.json
+```
+
+Important hashes:
+
+```text
+4090 forensic init_latent:
+  d904c5b745a219a602eeb6fabc2e27c8cb7a3130eecd314f4bdcde287869aab8
+
+4090 forensic prompt_embeds:
+  263506f68727b4e668e0ae20fccd8976bd47bf10dd77414b9ff51d57fd3e76ff
+
+4090 forensic negative_prompt_embeds:
+  5173a1508025ae104ee1c7d92139721cd0e0d6ba4f2f8119b81c3b64d69b7787
+
+4090 forensic noise_pred_guided step 0:
+  46e6e56a7871620d320fc5ce64e0c9040cb84b8e1d81e250f63528423f0654c7
+
+4090 forensic post_scheduler step 0:
+  1d7632e2f7cd5208c4349882d8f11bd33da6c7bb1e0aa210297e09dc345b985f
+```
+
+Next comparison should load `rng/init_latent.f16` on local 3060 instead of regenerating latents by seed.
+
 24 GB artifact must use same:
 
 ```text
@@ -107,4 +169,3 @@ determinism flags
 ```
 
 Cross GPU compare may use final 8-bit pixel contract first.
-

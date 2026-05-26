@@ -1,6 +1,6 @@
 # Current State
 
-Date: 2026-05-26 (updated after `9d4a4ff`).
+Date: 2026-05-26 (updated after forensic 4090 recapture, commit `418e5a5`).
 
 This is real state after implementation and GPU probes.
 
@@ -260,8 +260,91 @@ artifacts: output/step_divergence_vs_gold_1024_sdpa_fix/
            output/local_parity_gate_1024_20step_sdpa_fix/gold_compare_report.txt
 ```
 
-**Interpretation:** local chunked path is numerically aligned with local full MATH SDPA.
-The ~0.066 image gap vs gold is cross-GPU / environment (3060 vs 4090), not chunking or paging.
+**Gold reproducibility (second RTX 4090 forensic run):**
+
+```text
+artifact: output/sd15_forensic_reference_20260526_025745/
+script: scripts/sd15_forensic_reference/
+commit on Vast: 418e5a5e9e773e8ef2f873b0150ce321be57f32e
+checkpoint combined_sha256: e574c5c0acd147c08d0def67a0c99597bf23bfbf88d306cbada6be8136a8953c
+GPU: NVIDIA GeForce RTX 4090
+torch: 2.12.0+cu130
+CUDA runtime: 13.0
+```
+
+Result:
+
+```text
+forensic 4090 vs old gold:
+  first_drift=None
+  latent MAE 0.00000000
+  image MAE 0.00000000
+
+step0_post_scheduler:
+  1d7632e2f7cd5208c4349882d8f11bd33da6c7bb1e0aa210297e09dc345b985f
+
+final_latent:
+  22319c0c4410658e70ac2d2da73517fb95865cda89498e8842593d1bcb6a13fc
+```
+
+Meaning:
+
+```text
+gold anchor is reproducible
+old gold was not corrupt
+checkpoint and config are correct
+the remaining cross-machine gap is local 3060 path / stack / RNG-related until proven otherwise
+```
+
+**New first suspect from forensic data: init latent.**
+
+4090 forensic values:
+
+```text
+init_latent_sha256:
+  d904c5b745a219a602eeb6fabc2e27c8cb7a3130eecd314f4bdcde287869aab8
+
+prompt_embeds_sha256:
+  263506f68727b4e668e0ae20fccd8976bd47bf10dd77414b9ff51d57fd3e76ff
+
+negative_prompt_embeds_sha256:
+  5173a1508025ae104ee1c7d92139721cd0e0d6ba4f2f8119b81c3b64d69b7787
+
+noise_pred_guided_step0_sha256:
+  46e6e56a7871620d320fc5ce64e0c9040cb84b8e1d81e250f63528423f0654c7
+```
+
+Previous local 3060 step0 breakdown:
+
+```text
+local init_latent_sha256:
+  8989335a3be3d867e251d24d4c01dd49e8ad7954948664c8bf4a0236a6d0f0cf
+
+local noise_pred_guided_step0_sha256:
+  d6d56970561c8a51a5cfa5ecd9c194e3062d437481ec2799b740def93f7ec449
+
+local post_scheduler_latent_step0_sha256:
+  2d174025d648ff4313663dd87293c293622fdd58df4af2973e78f0d2d4197c88
+```
+
+Interpretation:
+
+```text
+Seed-based runs: first visible differing value is init_latent (3060 8989335a... vs 4090 d904c5b7...).
+Pinned step-0 (load forensic init+embeddings on 3060):
+  input/scaled/embeddings MATCH 4090; noise_pred and post_scheduler still DRIFT.
+  chunk=0 and chunk=1024 agree on 3060 — same-GPU low-VRAM path still exact.
+Do not blame paging or chunked attention for the cross-GPU gap.
+```
+
+Pinned artifacts:
+
+```text
+script: scripts/probe_sd15_forensic_pinned_step0.py
+chunk=0:    output/forensic_pinned_step0_full_pin_sdpa/
+chunk=1024: output/forensic_pinned_step0_full_pin_chunk1024/
+first_drift=noise_pred_uncond_sha256
+```
 
 Project anchor: `output/gold_reference_sd15_1024_20step/`.
 
@@ -279,7 +362,9 @@ Product promise vs **gold** (real full SDPA on large GPU):
 
 ```text
 Same GPU: met (chunked = full SDPA, paging MAE 0).
-Cross GPU (3060 vs 4090): NOT met — image MAE ~0.066 unchanged after attention fix.
-Next: reproduce local config on Vast 4090 to isolate GPU/stack vs pipeline bug.
+4090 gold: reproducible across 4090 runs (forensic vs old gold MAE 0).
+Cross GPU (3060 vs 4090): NOT met — root cause narrowed:
+  1) CUDA seed init_latent not portable (primary for seed=42 runs)
+  2) UNet noise_pred drifts even with pinned 4090 init_latent and embeddings
+Next: quantify pinned UNet noise_pred MAE and identify first differing UNet block/layer.
 ```
-

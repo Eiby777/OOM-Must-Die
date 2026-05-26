@@ -292,7 +292,126 @@ Test: `test_chunked_attention_matches_math_sdpa_fp16_cuda` in `tests/tier1/test_
 
 ### Next (M7 cross-GPU)
 
-Reproduce local frozen config on Vast RTX 4090 (same commit, checkpoint, seed).
-If 4090 local-path output matches gold → 3060-specific numeric drift.
-If not → remaining pipeline bug to isolate.
+~~Reproduce local frozen config on Vast RTX 4090 (same commit, checkpoint, seed).~~ Done with forensic recapture.
 
+## 2026-05-26 — second 4090 forensic recapture
+
+Commit: `418e5a5`.
+
+Script:
+
+```text
+scripts/sd15_forensic_reference/
+```
+
+Artifact:
+
+```text
+output/sd15_forensic_reference_20260526_025745/
+```
+
+Validated locally:
+
+```text
+validate: ok
+forensic vs old gold:
+  first_drift=None
+  latent_mae=0.00000000
+  image_mae=0.00000000
+```
+
+Key hashes:
+
+```text
+checkpoint combined_sha256:
+  e574c5c0acd147c08d0def67a0c99597bf23bfbf88d306cbada6be8136a8953c
+
+step0_post_scheduler:
+  1d7632e2f7cd5208c4349882d8f11bd33da6c7bb1e0aa210297e09dc345b985f
+
+final_latent:
+  22319c0c4410658e70ac2d2da73517fb95865cda89498e8842593d1bcb6a13fc
+```
+
+Conclusion:
+
+```text
+Gold is reproducible on a second RTX 4090.
+Old gold was not corrupt.
+The remaining 3060 vs 4090 gap is not explained by bad gold capture.
+```
+
+New forensic tensors:
+
+```text
+4090 init_latent:
+  d904c5b745a219a602eeb6fabc2e27c8cb7a3130eecd314f4bdcde287869aab8
+
+4090 prompt_embeds:
+  263506f68727b4e668e0ae20fccd8976bd47bf10dd77414b9ff51d57fd3e76ff
+
+4090 negative_prompt_embeds:
+  5173a1508025ae104ee1c7d92139721cd0e0d6ba4f2f8119b81c3b64d69b7787
+
+4090 noise_pred_guided step 0:
+  46e6e56a7871620d320fc5ce64e0c9040cb84b8e1d81e250f63528423f0654c7
+```
+
+Previous local 3060 step0 evidence:
+
+```text
+local init_latent:
+  8989335a3be3d867e251d24d4c01dd49e8ad7954948664c8bf4a0236a6d0f0cf
+
+local noise_pred_guided step 0:
+  d6d56970561c8a51a5cfa5ecd9c194e3062d437481ec2799b740def93f7ec449
+
+local post_scheduler step 0:
+  2d174025d648ff4313663dd87293c293622fdd58df4af2973e78f0d2d4197c88
+```
+
+Working interpretation:
+
+```text
+First visible differing value is init_latent (seed-based runs).
+Pinned step-0 probe completed — see below.
+```
+
+### Pinned step-0 probe on 3060 (`scripts/probe_sd15_forensic_pinned_step0.py`)
+
+Load forensic `rng/init_latent.f16` and optionally forensic embeddings; run step 0 locally.
+
+```text
+output/forensic_pinned_step0_full_pin_sdpa/      (chunk=0)
+output/forensic_pinned_step0_full_pin_chunk1024/ (chunk=1024)
+```
+
+With `--init-latent forensic --embeddings forensic`:
+
+```text
+input_latent:           MATCH 4090
+scaled_model_input:     MATCH 4090
+prompt_embeds:          MATCH 4090
+negative_prompt_embeds: MATCH 4090
+noise_pred_uncond:      DRIFT (3060 da1cea21... vs 4090 d3238fb5...)
+noise_pred_cond:        DRIFT
+noise_pred_guided:      DRIFT
+post_scheduler:         DRIFT
+```
+
+chunk=0 and chunk=1024 produce identical local noise_pred on pinned run.
+
+Conclusions:
+
+```text
+1) Seed-based cross-GPU gap starts at init_latent (CUDA Generator not portable 3060 vs 4090).
+2) Even with pinned init+embeddings, UNet noise_pred differs 3060 vs 4090 (same torch 2.12.0+cu130).
+3) Low-VRAM chunked path remains exact on same GPU; gold remains trustworthy on 4090.
+```
+
+Next:
+
+```text
+Portable CPU RNG or init_latent.f16 load for exact-mode parity tests.
+Quantify UNet noise_pred MAE with pinned inputs; decide product tolerance.
+```
