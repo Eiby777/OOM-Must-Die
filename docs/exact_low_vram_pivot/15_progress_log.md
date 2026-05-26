@@ -246,34 +246,53 @@ chunk=1024 vs gold full SDPA:                image MAE ~0.066 (main gap)
 chunk=0 at 1024 on 6 GB:                     OOM (expected)
 ```
 
-### M7 conclusion
+### M7 conclusion (revised after `9d4a4ff`)
 
-Chunked full-context attention **does not** match full PyTorch SDPA final pixels at 1024.
-Paging is validated. Next: per-step drift vs `step_hashes.jsonl` (`scripts/probe_sd15_step_divergence.py`).
+**Same machine (3060):** chunked full-context attention **matches** full PyTorch MATH SDPA at 1024 and 512.
+Paging preserves output (MAE 0). Chunking bug was manual fp16 matmul+softmax in `_chunked_sdpa` — fixed.
 
-### Step-0 breakdown (`scripts/probe_sd15_step0_breakdown.py`)
+**Cross machine (3060 vs 4090 gold):** final image still differs (image MAE ~0.066, latent ~0.341).
+Gap unchanged after SDPA fix → not chunking, not paging, not CFG mode.
+Gold vs 3090 sequential full SDPA: ~0.00086 image MAE (large GPUs agree).
+
+### Step-0 breakdown — pre-fix (`output/step0_breakdown_1024/`)
 
 ```text
-first drift: step 0 (timestep 951) — not slow accumulation
+first drift vs gold: step 0 (timestep 951)
 init latent: identical chunked vs full SDPA (same seed)
 noise_pred_guided: DIFFERS chunked vs full at 1024 and at 512
 verdict: UNet / attention (_chunked_sdpa vs torch MATH SDPA), not scheduler
-1024 full SDPA single-step fits on 6 GB; 20-step full path still needs 48 GB
 ```
 
-### Chunked SDPA fix — `_chunked_sdpa` uses torch MATH SDPA per query chunk
+### Chunked SDPA fix — commit `9d4a4ff`
 
 Root cause: manual matmul+softmax fp16 in `_chunked_sdpa` diverged from `F.scaled_dot_product_attention` MATH backend.
 
 Fix: call `F.scaled_dot_product_attention` inside `SDPBackend.MATH` for each query chunk (same backend as unchunked path).
 
-Verification (`output/step0_breakdown_1024_sdpa_fix/`):
+Post-fix verification:
 
 ```text
-1024 chunk=1024 vs full SDPA (chunk=0): noise_pred_guided MATCH, post_scheduler MATCH
-512 chunk vs full: noise_pred_guided MATCH, post_scheduler MATCH
-local vs gold step 0 post_scheduler: still DRIFT (3060 vs 4090 / env — separate from chunking bug)
+output/step0_breakdown_1024_sdpa_fix/
+  1024 chunk=1024 vs full SDPA (chunk=0): noise_pred_guided MATCH, post_scheduler MATCH
+  512 chunk vs full: noise_pred_guided MATCH, post_scheduler MATCH
+  local vs gold step 0 post_scheduler: still DRIFT (3060 vs 4090 — separate issue)
+
+output/local_parity_gate_1024_20step_sdpa_fix/
+  reference vs paging (1024 x 20): latent/image MAE 0
+  reference vs gold: image MAE 0.06575440, latent MAE 0.34116158 (unchanged vs pre-fix)
+
+output/step_divergence_vs_gold_1024_sdpa_fix/
+  first_drift_step=0, all 20 steps drift vs gold step_hashes.jsonl
+  local final latent sha256=79f91aa687f6d012...
+  gold final latent sha256=22319c0c4410658e...
 ```
 
 Test: `test_chunked_attention_matches_math_sdpa_fp16_cuda` in `tests/tier1/test_attention_chunked.py`.
+
+### Next (M7 cross-GPU)
+
+Reproduce local frozen config on Vast RTX 4090 (same commit, checkpoint, seed).
+If 4090 local-path output matches gold → 3060-specific numeric drift.
+If not → remaining pipeline bug to isolate.
 

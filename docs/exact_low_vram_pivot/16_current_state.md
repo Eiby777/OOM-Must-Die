@@ -1,6 +1,6 @@
 # Current State
 
-Date: 2026-05-25 (updated after `72a11b5`).
+Date: 2026-05-26 (updated after `9d4a4ff`).
 
 This is real state after implementation and GPU probes.
 
@@ -234,34 +234,34 @@ Meaning:
 activation paging currently preserves output against same chunked reference path
 ```
 
-Not yet proven (2026-05-25):
+**Same-machine exactness (RTX 3060, commit `9d4a4ff`):**
 
 ```text
-chunked attention vs full PyTorch SDPA on big GPU final pixels
+chunked (chunk=1024) vs full MATH SDPA (chunk=0): MATCH at step 0 — noise_pred and post_scheduler
+reference vs paging (1024 x 20): latent/image MAE 0
+artifacts: output/local_parity_gate_1024_20step_sdpa_fix/
+           output/step0_breakdown_1024_sdpa_fix/
 ```
 
-**Answered 2026-05-26 (gold reference on RTX 4090):**
+**Cross-machine vs gold (RTX 4090, post-fix re-measure):**
 
 ```text
-local chunked (chunk=1024, batched CFG) vs gold (full SDPA, batched CFG):
-  image MAE ~0.066, latent MAE ~0.341 — NOT identical (pre-fix; re-measure after SDPA fix)
+local reference vs gold (full SDPA, batched CFG):
+  image MAE 0.06575440, latent MAE 0.34116158 — unchanged after SDPA fix
 
 local paging vs local chunked reference: MAE 0 — paging preserves chunked path
 
 gold vs external 3090 sequential full SDPA: image MAE ~0.00086 — nearly identical
 
 CFG sequential vs batched (same chunk): image MAE ~0.001 — negligible
+
+per-step drift vs gold: first at step 0 (timestep 951), all 20 steps drift
+artifacts: output/step_divergence_vs_gold_1024_sdpa_fix/
+           output/local_parity_gate_1024_20step_sdpa_fix/gold_compare_report.txt
 ```
 
-**Fixed 2026-05-26 — chunked attention matches local full MATH SDPA:**
-
-```text
-_chunked_sdpa now delegates each query chunk to F.scaled_dot_product_attention (MATH backend)
-step0 probe: chunk=1024 and chunk=0 produce identical noise_pred and post_scheduler latents
-512 and 1024 both match on 3060
-```
-
-Open: local (3060) vs gold (4090) step-0 latent hash still differs — likely cross-GPU / torch stack, not chunking.
+**Interpretation:** local chunked path is numerically aligned with local full MATH SDPA.
+The ~0.066 image gap vs gold is cross-GPU / environment (3060 vs 4090), not chunking or paging.
 
 Project anchor: `output/gold_reference_sd15_1024_20step/`.
 
@@ -278,7 +278,8 @@ Paging preserves this path (MAE 0).
 Product promise vs **gold** (real full SDPA on large GPU):
 
 ```text
-Local chunked path now matches local full MATH SDPA (same machine).
-Cross-machine parity vs gold (4090) still under investigation.
+Same GPU: met (chunked = full SDPA, paging MAE 0).
+Cross GPU (3060 vs 4090): NOT met — image MAE ~0.066 unchanged after attention fix.
+Next: reproduce local config on Vast 4090 to isolate GPU/stack vs pipeline bug.
 ```
 

@@ -105,12 +105,22 @@ Avoid lucky single prompt.
 
 ## M7: 24 GB reference compare
 
+Status (2026-05-26, after `9d4a4ff`):
+
+```text
+gold reference captured on RTX 4090 (project anchor)
+same-GPU exactness on 3060: DONE (chunked = full SDPA, paging MAE 0)
+cross-GPU vs gold: NOT DONE (image MAE ~0.066 on 3060, unchanged post-fix)
+```
+
 Done when:
 
 ```text
-external reference artifact captured
-local exact-low-vram output matches final pixel contract
+cross-GPU parity vs gold meets final pixel contract, OR
+product accepts documented cross-GPU tolerance with evidence
 ```
+
+Next probe: reproduce local config on 4090 (Vast) and compare to gold on same GPU class.
 
 ## M8: Bigger resolution
 

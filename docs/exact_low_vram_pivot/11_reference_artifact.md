@@ -89,7 +89,10 @@ step_hashes.jsonl + machine_probe.json + checkpoint_fingerprint.json
 ```
 
 Legacy `scripts/external/` (3090, sequential CFG fallback) is **not** the project anchor.
-It matches gold within ~0.001 image MAE; local chunked path does not.
+It matches gold within ~0.001 image MAE.
+
+Local 3060 chunked path matches local full MATH SDPA (commit `9d4a4ff`).
+Cross-GPU vs gold: image MAE ~0.066 (post-fix unchanged) — see `16_current_state.md`.
 
 24 GB artifact must use same:
 

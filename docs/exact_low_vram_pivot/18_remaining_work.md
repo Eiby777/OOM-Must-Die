@@ -44,7 +44,13 @@ Question:
 Does chunked full-context attention produce same final image as full PyTorch SDPA?
 ```
 
-**Answer at 1024×20:** **No** (image MAE ~0.066 vs gold). Paging is not the cause.
+**Answer (revised after `9d4a4ff`):**
+
+```text
+Same GPU (3060): YES — chunk=1024 matches full MATH SDPA; paging MAE 0.
+Cross GPU (3060 vs 4090 gold): NO — image MAE 0.06575440, latent MAE 0.34116158 (unchanged post-fix).
+Paging, CFG mode, and chunking are ruled out as causes of the cross-GPU gap.
+```
 
 Gold bundle:
 
@@ -54,28 +60,24 @@ scripts/gold_reference/  (48 GB GPU, batched full SDPA)
 checkpoint combined_sha256: e574c5c0acd147c08d0def67a0c99597bf23bfbf88d306cbada6be8136a8953c
 ```
 
-Then local 3060:
+Local 3060 probes — status:
 
 ```text
-chunked attention + activation paging
-compare final image vs gold — done (MAE ~0.066)
-compare per-step latent hash vs gold step_hashes.jsonl — in progress
+compare final image vs gold — DONE (MAE ~0.066, post-fix unchanged)
+compare per-step latent hash vs gold — DONE (first drift step 0, all 20 steps)
+fix chunked SDPA fp16 path — DONE (commit 9d4a4ff)
+local chunked vs local full SDPA — DONE (MATCH step 0, 512 and 1024)
+local parity gate post-fix — DONE (output/local_parity_gate_1024_20step_sdpa_fix/, ref vs paged MAE 0)
+local vs gold cross-GPU — OPEN
 ```
 
-If final pixels match:
+**Next step to close cross-GPU gap:**
 
 ```text
-strong success
-```
-
-If not:
-
-```text
-measure drift — DONE at final image level
-find first timestep/block where it appears — probe_sd15_step_divergence.py
-fix chunked SDPA fp16 path or unify with torch MATH backend — DONE (_chunked_sdpa uses MATH SDPA per chunk)
-local chunked vs local full SDPA — MATCH at step 0 (1024 and 512)
-local vs gold cross-GPU — still open
+Run same frozen config on Vast RTX 4090 with scripts/gold_reference/ or probe parity gate.
+Compare output to gold bundle on same machine class.
+If match: 3060-specific fp16 / driver / torch drift — decide product tolerance or determinism flags.
+If mismatch: isolate text encode, init latents, or scheduler path vs gold capture.
 ```
 
 ## `--max-vram-mb` for exact mode — DONE
