@@ -1,0 +1,19 @@
+{
+  "config_name": "sd15_1024_ddim_gold_v0",
+  "model_family": "sd15",
+  "model_id": "runwayml/stable-diffusion-v1-5",
+  "prompt": "a red cube on a wooden table",
+  "negative_prompt": "",
+  "seed": 42,
+  "width": 1024,
+  "height": 1024,
+  "steps": 20,
+  "guidance_scale": 7.5,
+  "scheduler": "DDIM",
+  "dtype": "float16",
+  "attention_mode": "full_pytorch_math_sdpa",
+  "cfg_mode": "batched",
+  "page_activations": false,
+  "use_strips": false,
+  "attention_query_chunk": 0
+}
