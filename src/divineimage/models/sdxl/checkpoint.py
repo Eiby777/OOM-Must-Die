@@ -215,6 +215,8 @@ def _write_safetensors_file(
 def _prefix_unet_key(key: str) -> str:
     for src, dst in _UNET_BLOCK_PREFIXES:
         if key.startswith(src):
+            if src in ("conv_norm_out.", "conv_act.", "conv_out."):
+                return dst + key
             return dst + key[len(src) :]
     return f"unet.{key}"
 

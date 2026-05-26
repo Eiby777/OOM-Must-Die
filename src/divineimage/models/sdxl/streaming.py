@@ -238,7 +238,7 @@ class SDXLStreamingRunner:
                 byte_size = self._block_byte_sizes[block_id]
                 weight, _transfer_ms = self._resolve_weight(block_id, plan, byte_size)
                 module = self._get_block_module(block_id)
-                if block_id in {_RESIDENT_BLOCK_ID, "unet.conv_out"}:
+                if block_id == _RESIDENT_BLOCK_ID:
                     prefix = "unet."
                 else:
                     prefix = f"{block_id}."
