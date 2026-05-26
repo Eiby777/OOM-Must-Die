@@ -413,5 +413,21 @@ Next:
 
 ```text
 Portable CPU RNG or init_latent.f16 load for exact-mode parity tests.
-Quantify UNet noise_pred MAE with pinned inputs; decide product tolerance.
+UNet block/layer probe with pinned inputs (hashes fail before MAE looks large).
+```
+
+### Pinned step-0 MAE (3060 vs forensic 4090)
+
+With init+embeddings pinned, hash says DRIFT but float MAE at step 0 is small:
+
+```text
+output/forensic_pinned_step0_mae_sdpa/  (probe updated with parity_metrics)
+noise_pred_uncond:  mae=0.00008889  max_diff=0.00195312
+noise_pred_cond:    mae=0.00008364  max_diff=0.00195312
+noise_pred_guided:  mae=0.00108132  max_diff=0.02734375
+post_scheduler:     mae=0.00033705  max_diff=0.00976562
+```
+
+Implication: fixing init_latent portability alone will not yield hash-exact cross-GPU;
+verify mode should use MAE/tolerance, not sha256-only gates, unless a deterministic backend is added.
 ```

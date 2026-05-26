@@ -368,3 +368,46 @@ Cross GPU (3060 vs 4090): NOT met — root cause narrowed:
   2) UNet noise_pred drifts even with pinned 4090 init_latent and embeddings
 Next: quantify pinned UNet noise_pred MAE and identify first differing UNet block/layer.
 ```
+
+## Two separate cross-GPU problems
+
+Evidence supports treating these as independent issues:
+
+```text
+1) CUDA Generator(seed) init_latent — not portable 3060 vs 4090 (hash differs completely).
+2) UNet fp16 forward — hash drift even with pinned init+embeddings; float MAE is tiny at step 0.
+```
+
+Pinned step-0 MAE (3060 vs forensic 4090, init+embeddings loaded):
+
+```text
+output/forensic_pinned_step0_mae_sdpa/
+noise_pred_uncond:  mae=0.00008889  max_diff=0.00195312
+noise_pred_cond:    mae=0.00008364  max_diff=0.00195312
+noise_pred_guided:  mae=0.00108132  max_diff=0.02734375
+post_scheduler:     mae=0.00033705  max_diff=0.00976562
+```
+
+Hash comparison says DRIFT; float comparison says sub-fp16 epsilon at step 0.
+Final image gap (~0.066) likely comes from init_latent mismatch (seed runs) plus 20-step accumulation of tiny UNet deltas.
+
+## Product modes (pragmatic)
+
+```text
+exact-low-vram (same GPU):
+  full-frame, no strips, chunked global attention, paging optional
+  reproducible within one machine/stack — STRONG
+
+gold / forensic verification:
+  pinned latents + step/tensor hash or MAE metrics vs anchor bundle
+  4090 gold reproducible — CLOSED
+
+bit-exact cross-GPU fp16:
+  not currently guaranteed; hash-exact fails even with pinned inputs
+  would need fp32/CPU/deterministic backend proof per layer, or accepted tolerance
+
+recommended contracts:
+  exact mode     = same math/path, reproducible within stack
+  verify mode    = pinned init_latent.f16 + MAE/tolerance vs gold/forensic
+  bit-exact GPU  = explicit opt-in only if cheaper deterministic path is proven
+```

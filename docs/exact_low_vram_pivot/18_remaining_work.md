@@ -99,10 +99,10 @@ artifacts: output/forensic_pinned_step0_full_pin_sdpa/
 **Next step to close cross-GPU gap:**
 
 ```text
-1. Portable init_latent generation (CPU RNG) or --init-latent-path for exact mode / probes.
-2. Quantify UNet noise_pred MAE (3060 vs 4090) with pinned inputs.
-3. Find first differing UNet block/layer with pinned init+embeddings.
-4. Decide whether remaining cross-GPU drift is product-tolerated or requires fp32 / alternate deterministic path.
+1. Portable init_latent (CPU RNG or --init-latent-path) — required for clean seed-based tests.
+2. Pinned UNet MAE at step 0 — DONE (~1e-4 uncond/cond; ~1e-3 guided); hash still DRIFT.
+3. UNet block/layer probe with pinned inputs — find first layer where MAE exceeds tolerance.
+4. Product contract: exact same-GPU; verify mode with pinned latent + MAE tolerance; bit-exact cross-GPU opt-in only.
 ```
 
 Known hashes:
