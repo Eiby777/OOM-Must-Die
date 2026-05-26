@@ -261,3 +261,19 @@ verdict: UNet / attention (_chunked_sdpa vs torch MATH SDPA), not scheduler
 1024 full SDPA single-step fits on 6 GB; 20-step full path still needs 48 GB
 ```
 
+### Chunked SDPA fix — `_chunked_sdpa` uses torch MATH SDPA per query chunk
+
+Root cause: manual matmul+softmax fp16 in `_chunked_sdpa` diverged from `F.scaled_dot_product_attention` MATH backend.
+
+Fix: call `F.scaled_dot_product_attention` inside `SDPBackend.MATH` for each query chunk (same backend as unchunked path).
+
+Verification (`output/step0_breakdown_1024_sdpa_fix/`):
+
+```text
+1024 chunk=1024 vs full SDPA (chunk=0): noise_pred_guided MATCH, post_scheduler MATCH
+512 chunk vs full: noise_pred_guided MATCH, post_scheduler MATCH
+local vs gold step 0 post_scheduler: still DRIFT (3060 vs 4090 / env — separate from chunking bug)
+```
+
+Test: `test_chunked_attention_matches_math_sdpa_fp16_cuda` in `tests/tier1/test_attention_chunked.py`.
+

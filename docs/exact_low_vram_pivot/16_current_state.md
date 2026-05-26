@@ -244,7 +244,7 @@ chunked attention vs full PyTorch SDPA on big GPU final pixels
 
 ```text
 local chunked (chunk=1024, batched CFG) vs gold (full SDPA, batched CFG):
-  image MAE ~0.066, latent MAE ~0.341 — NOT identical
+  image MAE ~0.066, latent MAE ~0.341 — NOT identical (pre-fix; re-measure after SDPA fix)
 
 local paging vs local chunked reference: MAE 0 — paging preserves chunked path
 
@@ -253,8 +253,17 @@ gold vs external 3090 sequential full SDPA: image MAE ~0.00086 — nearly identi
 CFG sequential vs batched (same chunk): image MAE ~0.001 — negligible
 ```
 
+**Fixed 2026-05-26 — chunked attention matches local full MATH SDPA:**
+
+```text
+_chunked_sdpa now delegates each query chunk to F.scaled_dot_product_attention (MATH backend)
+step0 probe: chunk=1024 and chunk=0 produce identical noise_pred and post_scheduler latents
+512 and 1024 both match on 3060
+```
+
+Open: local (3060) vs gold (4090) step-0 latent hash still differs — likely cross-GPU / torch stack, not chunking.
+
 Project anchor: `output/gold_reference_sd15_1024_20step/`.
-Next: `scripts/probe_sd15_step_divergence.py` — find first step where latent hash diverges from gold.
 
 ## Important interpretation
 
@@ -269,6 +278,7 @@ Paging preserves this path (MAE 0).
 Product promise vs **gold** (real full SDPA on large GPU):
 
 ```text
-NOT yet met at 1024 — chunked vs full SDPA is the open engineering gap
+Local chunked path now matches local full MATH SDPA (same machine).
+Cross-machine parity vs gold (4090) still under investigation.
 ```
 

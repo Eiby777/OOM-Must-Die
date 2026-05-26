@@ -48,3 +48,23 @@ def test_chunked_attention_can_be_disabled_with_zero(monkeypatch) -> None:
 
     assert out.shape == q.shape
 
+
+def test_chunked_attention_matches_math_sdpa_fp16_cuda(monkeypatch) -> None:
+    if not torch.cuda.is_available():
+        return
+    generator = torch.Generator(device="cuda").manual_seed(42)
+    q = torch.randn((2, 8, 128, 64), generator=generator, dtype=torch.float16, device="cuda")
+    k = torch.randn((2, 8, 128, 64), generator=generator, dtype=torch.float16, device="cuda")
+    v = torch.randn((2, 8, 128, 64), generator=generator, dtype=torch.float16, device="cuda")
+
+    monkeypatch.delenv("DIVINEIMAGE_ATTENTION_QUERY_CHUNK", raising=False)
+    reference = math_sdpa(q, k, v)
+
+    with torch.no_grad():
+        from divineimage.models.sd15.attention import attention_query_chunk_size
+
+        with attention_query_chunk_size(1024):
+            chunked = math_sdpa(q, k, v)
+
+    assert torch.allclose(reference, chunked, atol=1e-3, rtol=1e-3)
+

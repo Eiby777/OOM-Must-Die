@@ -73,7 +73,9 @@ If not:
 ```text
 measure drift — DONE at final image level
 find first timestep/block where it appears — probe_sd15_step_divergence.py
-fix chunked SDPA fp16 path or unify with torch MATH backend
+fix chunked SDPA fp16 path or unify with torch MATH backend — DONE (_chunked_sdpa uses MATH SDPA per chunk)
+local chunked vs local full SDPA — MATCH at step 0 (1024 and 512)
+local vs gold cross-GPU — still open
 ```
 
 ## `--max-vram-mb` for exact mode — DONE

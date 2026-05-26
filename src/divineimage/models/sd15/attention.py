@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextvars
-import math
 import os
 from contextlib import contextmanager
 from typing import Iterator
@@ -78,15 +77,16 @@ def _chunked_sdpa(
     *,
     query_chunk_size: int,
 ) -> torch.Tensor:
-    """Full-context attention in query chunks to avoid materializing full QK."""
-    scale = 1.0 / math.sqrt(q.shape[-1])
-    kt = k.transpose(-2, -1)
+    """Full-context attention in query chunks via MATH SDPA (same backend as unchunked)."""
     chunks: list[torch.Tensor] = []
-    for start in range(0, q.shape[-2], query_chunk_size):
-        q_chunk = q[..., start : start + query_chunk_size, :]
-        scores = torch.matmul(q_chunk, kt) * scale
-        probs = torch.softmax(scores, dim=-1)
-        chunks.append(torch.matmul(probs, v))
+    with torch.nn.attention.sdpa_kernel([torch.nn.attention.SDPBackend.MATH]):
+        for start in range(0, q.shape[-2], query_chunk_size):
+            q_chunk = q[..., start : start + query_chunk_size, :]
+            chunks.append(
+                F.scaled_dot_product_attention(
+                    q_chunk, k, v, dropout_p=0.0, is_causal=False,
+                ),
+            )
     return torch.cat(chunks, dim=-2)
 
 
