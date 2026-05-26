@@ -74,13 +74,22 @@ Optional but useful.
 
 If final image differs, step hashes show first drift.
 
-## 24 GB artifact later
+## 24 GB / gold reference
 
-Only after same-GPU passes and local `.f16` paging parity at target resolution.
+**Canonical anchor:** `output/gold_reference_sd15_1024_20step/` from `scripts/gold_reference/`.
 
-Use **24 GB** for 1024×1024 full PyTorch SDPA without chunk (16 GB may work at 768; 1024 batched CFG is tight).
+Capture once on **48 GB GPU** (RTX 4090 / A6000 / A100 40GB+):
 
-Scripts: `scripts/external/run_full_sdpa_reference.sh`
+```text
+full PyTorch MATH SDPA (chunk=0)
+batched CFG
+no paging
+config_frozen: sd15_1024_ddim_gold_v0
+step_hashes.jsonl + machine_probe.json + checkpoint_fingerprint.json
+```
+
+Legacy `scripts/external/` (3090, sequential CFG fallback) is **not** the project anchor.
+It matches gold within ~0.001 image MAE; local chunked path does not.
 
 24 GB artifact must use same:
 

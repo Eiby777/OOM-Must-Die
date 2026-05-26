@@ -36,7 +36,7 @@ float probe parity (reference.f16 vs paged.f16)
 
 ## Biggest missing proof
 
-Need compare against big GPU reference.
+~~Need compare against big GPU reference.~~ **Gold captured 2026-05-26.**
 
 Question:
 
@@ -44,26 +44,22 @@ Question:
 Does chunked full-context attention produce same final image as full PyTorch SDPA?
 ```
 
-Need Vast.ai (or similar **24 GB** VM recommended for 1024 full SDPA) run:
+**Answer at 1024×20:** **No** (image MAE ~0.066 vs gold). Paging is not the cause.
+
+Gold bundle:
 
 ```text
-same checkpoint
-same code commit if possible
-same prompt
-same seed
-same steps
-same scheduler
-same dtype
-full SDPA path
-final latent + final image artifact
+output/gold_reference_sd15_1024_20step/
+scripts/gold_reference/  (48 GB GPU, batched full SDPA)
+checkpoint combined_sha256: e574c5c0acd147c08d0def67a0c99597bf23bfbf88d306cbada6be8136a8953c
 ```
 
 Then local 3060:
 
 ```text
 chunked attention + activation paging
-compare final image
-compare final latent if possible
+compare final image vs gold — done (MAE ~0.066)
+compare per-step latent hash vs gold step_hashes.jsonl — in progress
 ```
 
 If final pixels match:
@@ -75,9 +71,9 @@ strong success
 If not:
 
 ```text
-measure drift
-find first timestep/block where it appears
-decide whether product contract allows 8-bit pixel tolerance
+measure drift — DONE at final image level
+find first timestep/block where it appears — probe_sd15_step_divergence.py
+fix chunked SDPA fp16 path or unify with torch MATH backend
 ```
 
 ## `--max-vram-mb` for exact mode — DONE
@@ -171,7 +167,8 @@ SD 1.5 1024 20-step paging vs no-paging — done (local_parity_gate, MAE 0, repo
 CLI exact-low-vram rejects strips — done
 CLI exact-low-vram accepts --max-vram-mb — done
 CLI exact-low-vram 1024 smoke if checkpoint/GPU available
-reference artifact compare
+reference artifact compare — gold anchor captured; local vs gold MAE ~0.066 at 1024
+step divergence vs gold — scripts/probe_sd15_step_divergence.py
 planner unit tests — done (tests/tier1/test_exact_vram_planner.py)
 ```
 

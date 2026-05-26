@@ -211,3 +211,43 @@ uv run python scripts/external/compare_external_vs_local.py \
   --compare-against paged
 ```
 
+## 2026-05-26 — gold reference anchor + M7 answer
+
+### Project gold reference (`scripts/gold_reference/`)
+
+One-time capture on **RTX 4090 48 GB** with **real native inference**:
+
+```text
+full PyTorch MATH SDPA (attention_query_chunk=0)
+batched CFG (production path)
+no paging, no strips
+config: sd15_1024_ddim_gold_v0
+checkpoint combined_sha256: e574c5c0acd147c08d0def67a0c99597bf23bfbf88d306cbada6be8136a8953c
+bundle: output/gold_reference_sd15_1024_20step/
+peak_allocated_mb ~37462, ~22 s/step, total ~456 s
+```
+
+Supersedes `scripts/external/` 3090 sequential capture for M7 comparisons.
+
+### Compare table (1024, 20 steps, seed 42)
+
+```text
+local reference vs local paged:           image MAE 0, latent MAE 0  (paging OK)
+local chunked vs gold (4090 batched):     image MAE ~0.066, latent MAE ~0.341
+gold vs external 3090 sequential:         image MAE ~0.00086, latent MAE ~0.0025
+local chunked vs external 3090 sequential: image MAE ~0.066 (same gap as vs gold)
+```
+
+### Isolation probe (`scripts/probe_sd15_isolation_compare.py`)
+
+```text
+sequential vs batched CFG (same chunk=1024): image MAE ~0.001 (not the main gap)
+chunk=1024 vs gold full SDPA:                image MAE ~0.066 (main gap)
+chunk=0 at 1024 on 6 GB:                     OOM (expected)
+```
+
+### M7 conclusion
+
+Chunked full-context attention **does not** match full PyTorch SDPA final pixels at 1024.
+Paging is validated. Next: per-step drift vs `step_hashes.jsonl` (`scripts/probe_sd15_step_divergence.py`).
+

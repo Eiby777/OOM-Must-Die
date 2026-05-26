@@ -234,28 +234,41 @@ Meaning:
 activation paging currently preserves output against same chunked reference path
 ```
 
-Not yet proven:
+Not yet proven (2026-05-25):
 
 ```text
 chunked attention vs full PyTorch SDPA on big GPU final pixels
 ```
 
+**Answered 2026-05-26 (gold reference on RTX 4090):**
+
+```text
+local chunked (chunk=1024, batched CFG) vs gold (full SDPA, batched CFG):
+  image MAE ~0.066, latent MAE ~0.341 — NOT identical
+
+local paging vs local chunked reference: MAE 0 — paging preserves chunked path
+
+gold vs external 3090 sequential full SDPA: image MAE ~0.00086 — nearly identical
+
+CFG sequential vs batched (same chunk): image MAE ~0.001 — negligible
+```
+
+Project anchor: `output/gold_reference_sd15_1024_20step/`.
+Next: `scripts/probe_sd15_step_divergence.py` — find first step where latent hash diverges from gold.
+
 ## Important interpretation
 
-The current exact reference is:
+The current exact **local** reference is:
 
 ```text
 full-frame SD 1.5 with chunked full-context attention
 ```
 
-This is a valid low-VRAM reference path.
+Paging preserves this path (MAE 0).
 
-But product promise says:
+Product promise vs **gold** (real full SDPA on large GPU):
 
 ```text
-match big GPU reference
+NOT yet met at 1024 — chunked vs full SDPA is the open engineering gap
 ```
-
-Need Vast.ai or local high-VRAM reference to prove whether chunked attention final output
-matches stock full SDPA final image.
 
