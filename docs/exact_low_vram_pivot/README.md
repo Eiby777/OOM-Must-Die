@@ -41,6 +41,7 @@ Strips change model math. They are useful, but not exact.
 16. `16_current_state.md`
 17. `17_generalizing_to_other_models.md`
 18. `18_remaining_work.md`
+19. `19_vast_4090_forensic_tracking.md`
 
 ## One sentence
 
