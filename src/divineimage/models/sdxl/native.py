@@ -24,7 +24,7 @@ from divineimage.models.sdxl.openclip import CLIPTextModelWithProjection
 from divineimage.models.sdxl.scheduler import DDIMScheduler
 from divineimage.models.sdxl.exact_vram_planner import ExactVRAMPlan
 from divineimage.models.sdxl.streaming import SDXLStreamingRunner
-from divineimage.models.sdxl.vae import SDXLVAEDecoder, decode_latent
+from divineimage.models.sdxl.vae import SDXLVAEDecoder, decode_latent, load_vae_weights
 from divineimage.models.sdxl.weights import load_state_dict
 
 
@@ -126,7 +126,7 @@ class SDXLNative:
     def _load_vae(self, path: Path) -> SDXLVAEDecoder:
         model = SDXLVAEDecoder()
         with open_component_reader(path) as reader:
-            _load_module_state(model.decoder, reader, device=self.device, prefix="decoder.")
+            load_vae_weights(model, reader, device=self.device)
         model.eval()
         return model.half()
 

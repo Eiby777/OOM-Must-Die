@@ -7,6 +7,7 @@ import torch.nn as nn
 
 from divineimage.models.sdxl.attention import spatial_math_sdpa
 from divineimage.models.sdxl.resnet import Upsample2D
+from divineimage.models.sdxl.weights import load_state_dict
 
 LATENT_SCALE = 0.13025
 
@@ -38,21 +39,21 @@ class VAEMidAttention(nn.Module):
     def __init__(self, channels: int) -> None:
         super().__init__()
         self.group_norm = nn.GroupNorm(32, channels, eps=1e-5)
-        self.query = nn.Linear(channels, channels)
-        self.key = nn.Linear(channels, channels)
-        self.value = nn.Linear(channels, channels)
-        self.proj_attn = nn.Linear(channels, channels)
+        self.to_q = nn.Linear(channels, channels)
+        self.to_k = nn.Linear(channels, channels)
+        self.to_v = nn.Linear(channels, channels)
+        self.to_out = nn.Linear(channels, channels)
 
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
         b, c, h, w = hidden_states.shape
         residual = hidden_states
         hidden_states = self.group_norm(hidden_states)
         hidden_states = hidden_states.permute(0, 2, 3, 1).reshape(b, h * w, c)
-        q = self.query(hidden_states)
-        k = self.key(hidden_states)
-        v = self.value(hidden_states)
+        q = self.to_q(hidden_states)
+        k = self.to_k(hidden_states)
+        v = self.to_v(hidden_states)
         out = spatial_math_sdpa(q, k, v)
-        out = self.proj_attn(out)
+        out = self.to_out(out)
         out = out.reshape(b, h, w, c).permute(0, 3, 1, 2)
         return residual + out
 
@@ -119,6 +120,22 @@ class SDXLVAEDecoder(nn.Module):
         hidden_states = self.decoder.conv_norm_out(hidden_states)
         hidden_states = self.decoder.conv_act(hidden_states)
         return self.decoder.conv_out(hidden_states)
+
+
+def load_vae_weights(
+    model: SDXLVAEDecoder,
+    reader,
+    *,
+    device: torch.device = torch.device("cpu"),
+) -> None:
+    """Load decoder weights from a diffusers-layout VAE safetensors reader."""
+    state = load_state_dict(reader, device=device)
+    decoder_state = {k.removeprefix("decoder."): v for k, v in state.items() if k.startswith("decoder.")}
+    missing, unexpected = model.decoder.load_state_dict(decoder_state, strict=False)
+    if missing:
+        raise RuntimeError(f"sdxl/vae: missing decoder weights: {missing[:5]}")
+    if unexpected:
+        raise RuntimeError(f"sdxl/vae: unexpected decoder weights: {unexpected[:5]}")
 
 
 def decode_latent(decoder: SDXLVAEDecoder, latent: torch.Tensor) -> torch.Tensor:
