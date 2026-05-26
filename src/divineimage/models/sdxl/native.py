@@ -22,6 +22,7 @@ from divineimage.models.sdxl.checkpoint import (
 from divineimage.models.sdxl.clip import CLIPTextModel
 from divineimage.models.sdxl.openclip import CLIPTextModelWithProjection
 from divineimage.models.sdxl.scheduler import DDIMScheduler
+from divineimage.models.sdxl.exact_vram_planner import ExactVRAMPlan
 from divineimage.models.sdxl.streaming import SDXLStreamingRunner
 from divineimage.models.sdxl.vae import SDXLVAEDecoder, decode_latent
 from divineimage.models.sdxl.weights import load_state_dict
@@ -179,6 +180,7 @@ class SDXLNative:
         pooled_uncond: torch.Tensor,
         num_steps: int | None = None,
         guidance_scale: float | None = None,
+        exact_vram_plan: ExactVRAMPlan | None = None,
     ) -> torch.Tensor:
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
@@ -189,11 +191,13 @@ class SDXLNative:
             device=self.device,
             dtype=torch.float16,
         )
+        v_max_bytes = exact_vram_plan.v_max_bytes if exact_vram_plan is not None else None
         runner = SDXLStreamingRunner(
             self.adapter,
             self._derived_unet,
             self.device,
             streaming=True,
+            v_max_bytes=v_max_bytes,
             latent_shape=tuple(latents.shape[-3:]),
             num_steps=steps,
             native_forward=True,
@@ -230,6 +234,7 @@ class SDXLNative:
         seed: int,
         num_steps: int | None = None,
         guidance_scale: float | None = None,
+        exact_vram_plan: ExactVRAMPlan | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, bool]:
         """Return (image CHW float16 on CPU, latent CHW f16, text_encoders_evicted)."""
         cond, uncond, pooled, pooled_uncond = self.encode_prompt(prompt)
@@ -243,6 +248,7 @@ class SDXLNative:
             pooled_uncond=pooled_uncond,
             num_steps=num_steps,
             guidance_scale=guidance_scale,
+            exact_vram_plan=exact_vram_plan,
         )
         image = self.decode(latent).cpu()
         return image, latent.cpu(), evicted

@@ -2,7 +2,7 @@
 
 ## 2026-05-26 — M6 stress parity gate (P0-P5)
 
-Script: `scripts/probe_sd15_stress_parity_gate.py` (not yet committed).
+Script: `scripts/probe_sd15_stress_parity_gate.py` (commit a6d79a0).
 
 ```text
 1024 x 1024, 20 steps, seed 42, max_vram_mb=3500
@@ -494,3 +494,14 @@ gpu vs forensic 4090 noise_pred_uncond mae=0.00009501
 conclusion: generic fp16/cuDNN from first conv — close bit-exact cross-GPU fp16 pursuit
 product: verify mode with MAE tolerance; exact mode same-GPU only
 ```
+
+## 2026-05-26 — M9 SDXL scaffold (exact VRAM planner)
+
+```text
+src/divineimage/models/sdxl/exact_vram_planner.py
+tests/tier1/test_sdxl_exact_vram_planner.py
+SDXLNative.generate/denoise accept ExactVRAMPlan → v_max_bytes on streaming runner
+```
+
+Not yet wired: skip activation paging, attention query-chunk override, CLI exact-low-vram for sdxl.
+Constants (HEAVIEST_BLOCK_MB=1600) conservative until 1024 GPU probes calibrate.

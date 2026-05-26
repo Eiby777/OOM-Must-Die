@@ -177,14 +177,25 @@ Do not fall back to strips and call it exact.
 
 ## M9: SDXL
 
+Status (2026-05-26): **IN PROGRESS** — scaffold started.
+
+```text
+done: src/divineimage/models/sdxl/exact_vram_planner.py + tier1 tests
+done: SDXLNative accepts ExactVRAMPlan (v_max_bytes → streaming runner)
+next: activation paging in SDXLStreamingRunner / block_executor
+next: attention query-chunk wiring in SDXL denoise loop
+next: CLI --memory-mode exact-low-vram --max-vram-mb for --model sdxl
+next: parity gates + stress probe at 1024 x 20
+```
+
 Only after SD 1.5 exact path is boring.
 
 Need:
 
 ```text
-multi-shard loader
-SDXL text encoders
-SDXL UNet exact path
-larger activation plan
+multi-shard loader (defer until single-shard exact path works)
+SDXL text encoders (already native)
+SDXL UNet exact path — paging + chunked attention
+larger activation plan (ExactVRAMPlanner — started)
 ```
 
