@@ -20,11 +20,12 @@ class TextTimeEmbedding(nn.Module):
         super().__init__()
         self.linear_1 = nn.Linear(2816, 1280)
         self.act = nn.SiLU()
+        self.linear_2 = nn.Linear(1280, 1280)
 
     def forward(self, text_embeds: torch.Tensor, time_ids: torch.Tensor) -> torch.Tensor:
         time_embeds = _time_ids_sinusoidal(time_ids)
         combined = torch.cat([text_embeds, time_embeds], dim=-1)
-        return self.act(self.linear_1(combined))
+        return self.linear_2(self.act(self.linear_1(combined)))
 
 
 def _time_ids_sinusoidal(time_ids: torch.Tensor, dim: int = 256) -> torch.Tensor:
