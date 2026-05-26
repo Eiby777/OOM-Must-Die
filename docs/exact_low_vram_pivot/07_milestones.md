@@ -182,7 +182,8 @@ Status (2026-05-26): **IN PROGRESS** — scaffold started.
 ```text
 done: src/divineimage/models/sdxl/exact_vram_planner.py + tier1 tests
 done: SDXLNative accepts ExactVRAMPlan (v_max_bytes → streaming runner)
-next: activation paging in SDXLStreamingRunner / block_executor
+done: activation paging in SDXLStreamingRunner / block_executor (mirror SD15)
+done: tests/tier2/test_sdxl_activation_paging_parity.py (GPU + checkpoint)
 next: attention query-chunk wiring in SDXL denoise loop
 next: CLI --memory-mode exact-low-vram --max-vram-mb for --model sdxl
 next: parity gates + stress probe at 1024 x 20

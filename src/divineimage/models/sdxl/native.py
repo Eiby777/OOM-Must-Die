@@ -192,6 +192,9 @@ class SDXLNative:
             dtype=torch.float16,
         )
         v_max_bytes = exact_vram_plan.v_max_bytes if exact_vram_plan is not None else None
+        page_activations = (
+            exact_vram_plan.page_activations if exact_vram_plan is not None else False
+        )
         runner = SDXLStreamingRunner(
             self.adapter,
             self._derived_unet,
@@ -201,6 +204,7 @@ class SDXLNative:
             latent_shape=tuple(latents.shape[-3:]),
             num_steps=steps,
             native_forward=True,
+            page_activations=page_activations,
         )
         current = latents
         for timestep in self._scheduler.timesteps:

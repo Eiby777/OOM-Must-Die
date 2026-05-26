@@ -503,5 +503,14 @@ tests/tier1/test_sdxl_exact_vram_planner.py
 SDXLNative.generate/denoise accept ExactVRAMPlan → v_max_bytes on streaming runner
 ```
 
-Not yet wired: skip activation paging, attention query-chunk override, CLI exact-low-vram for sdxl.
+Not yet wired: attention query-chunk override, CLI exact-low-vram for sdxl.
 Constants (HEAVIEST_BLOCK_MB=1600) conservative until 1024 GPU probes calibrate.
+
+## 2026-05-26 — M9 SDXL activation paging
+
+```text
+SDXLStreamingRunner.page_activations + ActivationPager in run_unet_step
+sdxl/block_executor: skip paging + incremental up-block consume (mirror SD15)
+SDXLNative passes exact_vram_plan.page_activations to runner
+test: tests/tier2/test_sdxl_activation_paging_parity.py (requires DIVINEIMAGE_SDXL_CHECKPOINT)
+```
