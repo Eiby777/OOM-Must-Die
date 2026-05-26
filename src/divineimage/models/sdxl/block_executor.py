@@ -63,7 +63,6 @@ def create_block_module(block_id: str) -> nn.Module:
             {
                 "time_embedding": TimestepEmbedding(320, 1280),
                 "add_embedding": TextTimeEmbedding(),
-                "conv_in": nn.Conv2d(4, 320, 3, padding=1),
             },
         )
     if block_id == "unet.conv_in":
@@ -141,9 +140,6 @@ def execute_block(
         added = module["add_embedding"](ctx.text_embeds, ctx.time_ids)
         t_emb = get_timestep_embedding(ctx.timestep, 320).to(dtype=ctx.sample.dtype)
         ctx.temb = module["time_embedding"](t_emb) + added
-        if "conv_in" in module:
-            ctx.hidden_states = module["conv_in"](ctx.sample)
-            ctx.down_block_res_samples = (ctx.hidden_states,)
         return ctx
 
     if block_id == "unet.conv_in":
