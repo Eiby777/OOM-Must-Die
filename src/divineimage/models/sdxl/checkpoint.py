@@ -149,12 +149,29 @@ def ensure_derived_unet_checkpoint(unet_weights: Path) -> Path:
         return derived
     block_prefixed = _write_block_prefixed_source(unet_weights)
     try:
-        order = tuple(SDXLAdapter().block_ids())
+        order = _build_block_ordered_execution(block_prefixed)
         reorder_checkpoint(block_prefixed, order, derived_path=derived, force=True)
     finally:
         if block_prefixed.is_file() and block_prefixed != unet_weights:
             block_prefixed.unlink(missing_ok=True)
     return derived
+
+
+def _build_block_ordered_execution(block_prefixed: Path) -> tuple[str, ...]:
+    """Return tensor names ordered by SDXLAdapter block_ids."""
+    with open_safetensors(block_prefixed) as reader:
+        names = set(reader.keys())
+
+    block_ids = SDXLAdapter().block_ids()
+    block_rank = {bid: idx for idx, bid in enumerate(block_ids)}
+
+    def sort_key(name: str) -> tuple[int, str]:
+        for bid in block_ids:
+            if name.startswith(bid + "."):
+                return (block_rank[bid], name)
+        return (len(block_ids), name)
+
+    return tuple(sorted(names, key=sort_key))
 
 
 def _write_block_prefixed_source(unet_weights: Path) -> Path:
