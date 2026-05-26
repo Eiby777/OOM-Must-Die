@@ -47,10 +47,13 @@ class UNetExecutionContext:
 
 
 def is_synthetic_checkpoint(tensor_infos: dict[str, TensorInfo]) -> bool:
-    """Detect scaffold checkpoints used by Story 2.3 infra tests."""
-    for name, info in tensor_infos.items():
-        if name.endswith(".weight") and len(info.shape) == 1:
-            return True
+    """Detect scaffold checkpoints used by Story 2.3 infra tests.
+
+    Real SDXL UNet derived checkpoints have 1000+ tensors (including 1D norm weights).
+    Synthetic scaffolds have ~11 tensors total.
+    """
+    if len(tensor_infos) < 50:
+        return True
     return False
 
 
