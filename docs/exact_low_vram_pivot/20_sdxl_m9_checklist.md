@@ -39,7 +39,7 @@ DIVINEIMAGE_SDXL_CHECKPOINT=<path-to-diffusers-dir>
 
 | Step | Item | Files / action | Test | Commit |
 |------|------|----------------|------|--------|
-| B1 | This checklist | `docs/exact_low_vram_pivot/20_sdxl_m9_checklist.md` | — | pending |
+| B1 | This checklist | `docs/exact_low_vram_pivot/20_sdxl_m9_checklist.md` | — | [x] 5f69f4f |
 | B2 | SDXL HF download script | `scripts/sdxl_exact/download_model.py`, `02_download_model.sh` | `./02_download_model.sh` + unet present | pending |
 | B3 | Verify checkpoint + `.env` | `DIVINEIMAGE_SDXL_CHECKPOINT` | `uv run python -c "from divineimage.models.sdxl.checkpoint import resolve_sdxl_checkpoint; print(resolve_sdxl_checkpoint())"` | pending |
 
