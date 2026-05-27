@@ -184,9 +184,9 @@ done: src/divineimage/models/sdxl/exact_vram_planner.py + tier1 tests
 done: SDXLNative accepts ExactVRAMPlan (v_max_bytes → streaming runner)
 done: activation paging in SDXLStreamingRunner / block_executor (mirror SD15)
 done: tests/tier2/test_sdxl_activation_paging_parity.py (GPU + checkpoint)
-next: attention query-chunk wiring in SDXL denoise loop
-next: CLI --memory-mode exact-low-vram --max-vram-mb for --model sdxl
-next: parity gates + stress probe at 1024 x 20
+done: attention query-chunk wiring in SDXL denoise loop (C4)
+next: CLI --memory-mode exact-low-vram --max-vram-mb for --model sdxl (C5)
+next: parity gates + stress probe at 1024 x 20 (E gates)
 ```
 
 Only after SD 1.5 exact path is boring.

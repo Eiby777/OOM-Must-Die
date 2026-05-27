@@ -27,6 +27,8 @@ from divineimage.models.sdxl.streaming import SDXLStreamingRunner
 from divineimage.models.sdxl.vae import SDXLVAEDecoder, decode_latent, load_vae_weights
 from divineimage.models.sdxl.weights import load_state_dict
 
+from divineimage.models.sd15.attention import attention_query_chunk_size
+
 
 @dataclass(frozen=True)
 class SDXLNativeConfig:
@@ -199,6 +201,9 @@ class SDXLNative:
         page_activations = (
             exact_vram_plan.page_activations if exact_vram_plan is not None else False
         )
+        attention_chunk = (
+            exact_vram_plan.attention_query_chunk_size if exact_vram_plan is not None else None
+        )
         runner = SDXLStreamingRunner(
             self.adapter,
             self._derived_unet,
@@ -211,25 +216,26 @@ class SDXLNative:
             page_activations=page_activations,
         )
         current = latents
-        for timestep in self._scheduler.timesteps:
-            latent_input = torch.cat([current, current], dim=0)
-            latent_input = self._scheduler.scale_model_input(latent_input, int(timestep))
-            context = torch.cat([uncond, cond], dim=0)
-            pooled_batch = torch.cat([pooled_uncond, pooled], dim=0)
-            noise_pred = runner.run_unet_step(
-                latent_input,
-                timestep=int(timestep),
-                encoder_hidden_states=context,
-                text_embeds=pooled_batch,
-                time_ids=time_ids.expand(context.shape[0], -1),
-            )
-            pred_u, pred_c = split_batched_noise_preds(noise_pred)
-            guided = combine_noise_preds(pred_u, pred_c, scale).unsqueeze(0)
-            current = self._scheduler.step(
-                guided.squeeze(0),
-                int(timestep),
-                current.squeeze(0),
-            ).unsqueeze(0)
+        with attention_query_chunk_size(attention_chunk):
+            for timestep in self._scheduler.timesteps:
+                latent_input = torch.cat([current, current], dim=0)
+                latent_input = self._scheduler.scale_model_input(latent_input, int(timestep))
+                context = torch.cat([uncond, cond], dim=0)
+                pooled_batch = torch.cat([pooled_uncond, pooled], dim=0)
+                noise_pred = runner.run_unet_step(
+                    latent_input,
+                    timestep=int(timestep),
+                    encoder_hidden_states=context,
+                    text_embeds=pooled_batch,
+                    time_ids=time_ids.expand(context.shape[0], -1),
+                )
+                pred_u, pred_c = split_batched_noise_preds(noise_pred)
+                guided = combine_noise_preds(pred_u, pred_c, scale).unsqueeze(0)
+                current = self._scheduler.step(
+                    guided.squeeze(0),
+                    int(timestep),
+                    current.squeeze(0),
+                ).unsqueeze(0)
         return current.squeeze(0)
 
     def decode(self, latent: torch.Tensor) -> torch.Tensor:

@@ -69,3 +69,42 @@ def test_sdxl_unet_step_paging_off_vs_on_byte_identical(native: SDXLNative) -> N
         )
 
     BitExactAsserter().assert_identical_cuda(off, on)
+
+
+def test_sdxl_denoise_with_attention_chunk_from_plan(native: SDXLNative) -> None:
+    """C4: wiring attention_query_chunk_size from ExactVRAMPlan in SDXL denoise loop.
+
+    Ensures the chunk context manager is respected during full CFG denoise
+    and that generation still produces correct shape/output without crashing.
+    """
+    from divineimage.models.sdxl.exact_vram_planner import plan_exact_vram
+
+    plan = plan_exact_vram(
+        max_vram_mb=6000,
+        memory_mode="exact-low-vram",
+        latent_h=128,
+        latent_w=128,
+    )
+    assert plan.attention_query_chunk_size is not None
+    assert plan.attention_query_chunk_size > 0
+
+    cond, uncond, pooled, pooled_uncond = native.encode_prompt("sdxl chunk wiring test")
+    latents = native._init_latents(42)
+
+    with torch.inference_mode():
+        # Short denoise using plan with chunk size (exercises the with block added in C4)
+        out = native.denoise(
+            latents,
+            cond=cond,
+            uncond=uncond,
+            pooled=pooled,
+            pooled_uncond=pooled_uncond,
+            num_steps=2,
+            exact_vram_plan=plan,
+        )
+
+    assert out.shape == latents.shape
+    assert out.dtype == torch.float16
+    # Basic sanity: not all zeros or NaN
+    assert not torch.allclose(out, torch.zeros_like(out))
+    assert not torch.isnan(out).any()
