@@ -65,7 +65,7 @@ Run with `DIVINEIMAGE_SDXL_CHECKPOINT` set. Download via B2 if missing.
 | Step | Item | Files | Test | Commit |
 |------|------|-------|------|--------|
 | D1 | Activation paging off vs on (UNet step) | exists | `pytest tests/tier2/test_sdxl_activation_paging_parity.py -v` | [~] test file exists (ready to run with real checkpoint) |
-| D2 | Streaming UNet step vs monolith | `tests/tier2/test_sdxl_streaming_parity.py` | GPU tier2 | pending |
+| D2 | Streaming UNet step vs monolith | `tests/tier2/test_sdxl_streaming_parity.py` | GPU tier2 | [~] test created (modeled after SD15) |
 | D3 | CLIP encoder parity (both encoders) | `tests/tier2/test_sdxl_clip_parity.py` | vs diffusers | pending |
 | D4 | VAE decode parity | `tests/tier2/test_sdxl_vae_parity.py` | vs diffusers | pending |
 | D5 | E2E diffusers reference (optional MAE) | `tests/tier2/test_sdxl_e2e_diffusers.py` | smoke 1–2 steps | pending |
