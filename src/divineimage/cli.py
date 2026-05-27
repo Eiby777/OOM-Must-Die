@@ -38,6 +38,7 @@ from divineimage.models.sdxl import (
 from divineimage.models.sdxl.native import SDXLNative, SDXLNativeConfig
 from divineimage.pipelines.stub_policy import resolve_use_stub, use_stub_pipeline
 from divineimage.models.sd15.exact_vram_planner import ExactVRAMPlan, plan_exact_vram
+from divineimage.models.sdxl.exact_vram_planner import plan_exact_vram as plan_sdxl_exact_vram
 from divineimage.pipelines.text_to_image import (
     PipelineRunStats,
     TextToImageConfig,
@@ -246,6 +247,7 @@ def _run_sdxl_native(
     seed: int,
     config: TextToImageConfig,
     device: torch.device,
+    exact_vram_plan: ExactVRAMPlan | None = None,
 ) -> torch.Tensor:
     native_config = SDXLNativeConfig(
         num_steps=config.num_steps,
@@ -253,7 +255,12 @@ def _run_sdxl_native(
         width=config.image_w,
     )
     native = SDXLNative(device, SDXLAdapter(), config=native_config)
-    image, _, _ = native.generate(prompt=prompt, seed=seed, num_steps=config.num_steps)
+    image, _, _ = native.generate(
+        prompt=prompt,
+        seed=seed,
+        num_steps=config.num_steps,
+        exact_vram_plan=exact_vram_plan,
+    )
     return image.unsqueeze(0)
 
 
@@ -292,6 +299,26 @@ def _resolve_sd15_exact_plan(
     )
 
 
+def _resolve_sdxl_exact_plan(
+    args: argparse.Namespace,
+    *,
+    image_h: int,
+    image_w: int,
+) -> ExactVRAMPlan | None:
+    if args.model != "sdxl":
+        return None
+    memory_mode = args.memory_mode or "reference"
+    max_vram_mb = args.max_vram_mb
+    if max_vram_mb is None and memory_mode != "exact-low-vram":
+        return None
+    return plan_sdxl_exact_vram(
+        max_vram_mb=max_vram_mb,
+        memory_mode=memory_mode,
+        latent_h=image_h // 8,
+        latent_w=image_w // 8,
+    )
+
+
 def _validate_image_size(args: argparse.Namespace) -> None:
     for name in ("width", "height"):
         value = getattr(args, name)
@@ -317,12 +344,15 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool, Pipeline
         image_w = args.width or 1024
         stub = _resolve_sdxl_stub(None, require_native=require_native)
         steps = args.steps or (4 if stub else 20)
+        exact_plan = _resolve_sdxl_exact_plan(args, image_h=image_h, image_w=image_w)
         config = TextToImageConfig(
             image_h=image_h,
             image_w=image_w,
             latent_h=image_h // 8,
             latent_w=image_w // 8,
             num_steps=steps,
+            max_vram_mb=args.max_vram_mb,
+            exact_vram_plan=exact_plan,
         )
         if not stub:
             if not torch.cuda.is_available():
@@ -332,6 +362,7 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool, Pipeline
                 seed=args.seed,
                 config=config,
                 device=device,
+                exact_vram_plan=exact_plan,
             ), False, None
         pipeline = TextToImagePipeline(
             adapter,
