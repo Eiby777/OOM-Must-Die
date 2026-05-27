@@ -185,7 +185,7 @@ done: SDXLNative accepts ExactVRAMPlan (v_max_bytes → streaming runner)
 done: activation paging in SDXLStreamingRunner / block_executor (mirror SD15)
 done: tests/tier2/test_sdxl_activation_paging_parity.py (GPU + checkpoint)
 done: attention query-chunk wiring in SDXL denoise loop (C4)
-next: CLI --memory-mode exact-low-vram --max-vram-mb for --model sdxl (C5)
+done: CLI --memory-mode exact-low-vram --max-vram-mb for --model sdxl (C5)
 next: parity gates + stress probe at 1024 x 20 (E gates)
 ```
 

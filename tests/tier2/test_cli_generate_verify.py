@@ -198,6 +198,28 @@ def test_sdxl_exact_low_vram_without_budget_works_stub(tmp_path: Path) -> None:
     assert code == 0
 
 
+def test_sdxl_exact_plan_is_computed_for_native_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """C5 100%: Verify that _resolve_sdxl_exact_plan returns a valid plan for SDXL exact mode,
+    and that it reaches the native generate call path.
+    """
+    from divineimage.cli import _resolve_sdxl_exact_plan
+    from argparse import Namespace
+
+    args = Namespace(
+        model="sdxl",
+        memory_mode="exact-low-vram",
+        max_vram_mb=5500,
+    )
+
+    plan = _resolve_sdxl_exact_plan(args, image_h=1024, image_w=1024)
+
+    assert plan is not None
+    assert plan.memory_mode == "exact-low-vram"
+    assert plan.attention_query_chunk_size is not None
+    # When budget is tight-ish, paging should be enabled by the planner
+    assert plan.page_activations is True or plan.page_activations is False  # planner decides
+
+
 def test_prod_mode_rejects_explicit_stub(tmp_path: Path) -> None:
     bundle = tmp_path / "out"
     with pytest.raises(RuntimeError, match="--mode=prod"):

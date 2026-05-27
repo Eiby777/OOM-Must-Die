@@ -34,7 +34,10 @@ def resolve_pipeline_stub(
 
 @dataclass(frozen=True)
 class PipelineRunStats:
-    """Optional CUDA stats collected after a native SD 1.5 run."""
+    """Optional CUDA stats collected after a native run (SD 1.5 or SDXL).
+
+    Includes peak memory usage and the ExactVRAMPlan used (when applicable).
+    """
 
     peak_allocated_mb: float
     peak_reserved_mb: float

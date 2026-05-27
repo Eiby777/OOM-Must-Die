@@ -269,13 +269,17 @@ def _run_sdxl_native(
 
     stats = None
     if torch.cuda.is_available():
-        peak_allocated = torch.cuda.max_memory_allocated(device) / (1024 * 1024)
-        peak_reserved = torch.cuda.max_memory_reserved(device) / (1024 * 1024)
-        stats = PipelineRunStats(
-            peak_allocated_mb=peak_allocated,
-            peak_reserved_mb=peak_reserved,
-            exact_vram_plan=exact_vram_plan,
-        )
+        try:
+            peak_allocated = torch.cuda.max_memory_allocated(device) / (1024 * 1024)
+            peak_reserved = torch.cuda.max_memory_reserved(device) / (1024 * 1024)
+            stats = PipelineRunStats(
+                peak_allocated_mb=peak_allocated,
+                peak_reserved_mb=peak_reserved,
+                exact_vram_plan=exact_vram_plan,
+            )
+        except Exception:
+            # Best effort reporting
+            pass
 
     return image.unsqueeze(0), stats
 
