@@ -10,7 +10,10 @@ import torch
 from PIL import Image
 
 from divineimage.harness.reference_io import bytes_to_tensor, sha256_hex, tensor_to_f16_bytes
-from divineimage.models.sd15.exact_vram_planner import ExactVRAMPlan
+from typing import Any
+
+# Support both SD15 and SDXL ExactVRAMPlan (they have the same interface)
+ExactVRAMPlan = Any  # type: ignore[misc]
 
 REFERENCE_F16 = "reference.f16"
 REFERENCE_LATENT_F16 = "reference_latent.f16"

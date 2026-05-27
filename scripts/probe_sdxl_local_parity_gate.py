@@ -35,6 +35,8 @@ from divineimage.harness.probe_io import (
     save_image_bundle,
     write_report_txt,
 )
+    write_report_txt,
+)
 
 
 def _git_commit(repo_root: Path) -> str:
@@ -207,21 +209,35 @@ def main() -> None:
     lines.extend(paged_bundle.report_lines())
     lines.append("")
 
-    # Comparison
+    # Comparison (using current probe_io API)
     print("\n=== parity check ===")
-    compare_lines = compare_to_reference_bundle(
-        reference_dir=output_dir,
-        paged_dir=output_dir,
-        reference_stem="reference",
-        paged_stem="paged",
+    parity = compare_to_reference_bundle(
+        image=paged_image,
+        latent=paged_latent,
+        output_dir=output_dir,
+        height=args.height,
+        width=args.width,
     )
-    lines.extend(compare_lines)
+
+    append_parity_report_lines(lines, parity)
+
+    # Simple pass/fail based on MAE (can be tuned)
+    passed = False
+    if parity is not None:
+        latent_mae = parity["latent"]["mae"]
+        image_mae = parity["image"]["mae"]
+        # For development we are lenient; for final gates you can tighten this
+        passed = (latent_mae < 0.01) and (image_mae < 0.01)
+
+    lines.append("")
+    lines.append(f"status={'PASS' if passed else 'FAIL'}")
+    lines.append(f"latent_mae_threshold=0.01")
+    lines.append(f"image_mae_threshold=0.01")
 
     report_path = output_dir / REPORT_TXT
     write_report_txt(report_path, lines)
     print(f"\nReport written to: {report_path}")
-
-    append_parity_report_lines(output_dir, compare_lines)
+    print(f"Result: {'PASS' if passed else 'FAIL'}")
 
     print("\n--- Usage notes ---")
     print("Fast development:  python scripts/probe_sdxl_local_parity_gate.py --steps 4")
