@@ -1,5 +1,7 @@
 # Mission
 
+> **Proyecto oficial:** OOM Must Die (anteriormente conocido como DivineImage / Equinox)
+
 ## Goal (updated 2026-05-26)
 
 Build **lossless** low-VRAM inference for diffusion models on **any GPU VRAM budget**.

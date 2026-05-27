@@ -197,7 +197,7 @@ float probe comparisons via reference.f16 / paged.f16 (harness/probe_io.py)
 ### CLI example
 
 ```bash
-uv run divineimage generate --model sd15 --mode prod \
+uv run divineimage generate --model sd15 --mode prod \  # CLI transitorio (OOM Must Die)
   --memory-mode exact-low-vram --max-vram-mb 3500 \
   --width 512 --height 512 --steps 20 \
   --prompt "a red cube on a wooden table" --seed 42 \

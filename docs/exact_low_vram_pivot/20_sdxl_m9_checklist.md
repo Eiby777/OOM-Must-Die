@@ -137,7 +137,7 @@ uv run pytest tests/tier1/test_sdxl_exact_vram_planner.py -q
 uv run pytest tests/tier2/test_sdxl_activation_paging_parity.py -v
 
 # CLI exact-low-vram (after C5)
-uv run divineimage generate --model sdxl --mode prod \
+uv run divineimage generate --model sdxl --mode prod \  # CLI transitorio — proyecto oficial: OOM Must Die
   --memory-mode exact-low-vram --max-vram-mb 5120 \
   --width 1024 --height 1024 --steps 2 \
   --prompt "a red cube" --seed 42 \

@@ -395,7 +395,7 @@ def main() -> None:
     parser.add_argument("--allow-checkpoint-mismatch", action="store_true")
     args = parser.parse_args()
 
-    repo_root = Path(os.environ.get("DIVINEIMAGE_REPO_ROOT", _SCRIPT_DIR.parents[1])).resolve()
+    repo_root = Path(os.environ.get("DIVINEIMAGE_REPO_ROOT", _SCRIPT_DIR.parents[1])).resolve()  # OOM Must Die
     load_dotenv(repo_root / ".env")
     forensic_env = _SCRIPT_DIR / "forensic.env"
     if forensic_env.is_file():

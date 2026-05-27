@@ -1,5 +1,7 @@
 # AI Handoff
 
+**Proyecto:** OOM Must Die (nombre oficial). Paquete interno: divineimage.
+
 You are next AI.
 
 Important: do not move goal.
@@ -15,6 +17,14 @@ cross-machine bit-exact = NOT a target (Decision D8)
 north star = lossless diffusion for all VRAM sizes, then generalize models
 ```
 
+**Major strategic update (2026-05-26):**
+
+- SD 1.5 exact-low-vram is complete.
+- SDXL is the current focus and the **last model** allowed as a separate implementation (exception phase).
+- From **Flux onwards**, all work happens directly on the generalizer.
+- Preferred generalizer shape: Router (centro de mando) + strong shared memory components (especially paging) + thin family-specific logic only when decomposition proves it is truly required.
+- Flux is intentionally the first model to stress the generalizer.
+
 Do not argue that strips can be pixel perfect.
 They cannot, because they change attention context.
 
@@ -25,12 +35,15 @@ Do not block progress on 3060 vs 4090 hash match — that is expected machine di
 Help build:
 
 ```text
-SD 1.5 exact-low-vram at 512 and 1024 — DONE (parity + M6 stress P0-P5)
-no strips
-same-stack lossless vs reference (MAE 0)
-lower peak VRAM via stream / page / chunk
-then SDXL with same contract — NEXT
+SD 1.5 exact-low-vram — DONE
+SDXL (last separate implementation) — CURRENT
+Generalizer design + Flux as first real model under the generalizer — NEXT MAJOR PHASE
 ```
+
+The generalizer must support a hybrid model:
+- Strong shared memory primitives (paging, streaming, chunking, planning)
+- Router that detects family
+- Minimal family-specific code after deep decomposition
 
 M6 gate: `scripts/probe_sd15_stress_parity_gate.py` → `output/stress_parity_gate_1024_20step/`.
 

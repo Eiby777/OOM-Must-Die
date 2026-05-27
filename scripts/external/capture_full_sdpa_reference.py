@@ -73,7 +73,7 @@ def main() -> None:
     args = parser.parse_args()
 
     repo_root = Path(
-        os.environ.get("DIVINEIMAGE_REPO_ROOT", Path(__file__).resolve().parents[2]),
+        os.environ.get("DIVINEIMAGE_REPO_ROOT", Path(__file__).resolve().parents[2]),  # OOM Must Die
     ).expanduser().resolve()
     load_dotenv(repo_root / ".env")
     external_env = Path(__file__).resolve().parent / "external.env"

@@ -1,7 +1,8 @@
 [project]
 name = "divineimage"
 version = "0.0.0"
-description = "Lossless CUDA streaming inference runtime for diffusion models on sub-footprint hardware"
+description = "OOM Must Die — Lossless diffusion inference at any VRAM budget (paquete Python: divineimage, nombre oficial del proyecto: OOM Must Die)"
+# Nota: El nombre oficial del proyecto es "OOM Must Die". El paquete Python se mantiene como "divineimage" por compatibilidad de imports.
 readme = "README.md"
 authors = [
     { name = "Eiby777", email = "abisaymedinarosario@gmail.com" },

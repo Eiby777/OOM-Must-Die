@@ -1,8 +1,44 @@
 # Generalizing To Other Text-To-Image Diffusion Models
 
-Goal: **lossless full-frame inference at any VRAM** — same contract as SD 1.5, generalized to SDXL, Flux, SD3, etc.
+**Date:** 2026-05-26 (major strategic update)
 
-Cross-machine bit-exact is not required when generalizing; same-stack lossless is.
+Goal: **lossless full-frame inference at any VRAM** — same contract as SD 1.5, generalized to SDXL, Flux, SD3, and beyond.
+
+Cross-machine bit-exact is not required when generalizing; same-stack lossless is the contract.
+
+---
+
+## Strategic Shift — Generalizer Philosophy (2026-05-26)
+
+After completing SD 1.5 exact-low-vram, the project enters a new phase.
+
+### Key decisions
+
+- **SD 1.5 and SDXL** were built as exceptions (separate implementations) while the author was still early in the process.
+- **Starting with Flux**, there will be **no more separate model implementations**. All future work happens directly on the generalizer.
+- Flux is deliberately chosen as the first real model for the generalizer. It is not seen as a risk, but as a forcing function that will require solid architectural decisions from the beginning.
+
+### Desired shape of the generalizer (hybrid approach)
+
+The preferred direction is a **hybrid of "Centro de Mando + shared strong components"**:
+
+- A **dispatcher / router** detects the model family and routes to the appropriate handler.
+- A **strong shared layer** contains the heavy memory tactics that should work across families (especially **activation paging**, weight streaming, attention chunking, VRAM planning, etc.).
+- Family-specific logic exists **only when truly necessary** after deep decomposition.
+- The goal is to minimize duplication by descending to low-level primitives (block execution patterns, activation lifetimes, attention mechanisms, conditioning flows) and finding common methods that can be reused or composed.
+
+Philosophy:
+- Models can differ significantly at the structural level (UNet vs DiT vs MM-DiT, different attention styles, different conditioning, Flow Matching vs denoising, etc.).
+- When decomposed into smaller pieces, many operations and memory patterns are expected to be expressible through shared primitives rather than full per-family reimplementations.
+- The paging system, for example, should be written once and strengthened to support all models, not recreated per family.
+
+This is not a pure monolithic "everything in one brain" nor a completely isolated handler per family. It is a router + rich shared core + thin family adapters where needed.
+
+---
+
+## Core idea that generalizes
+
+Exact low VRAM works when memory tricks do not change model function.
 
 ## Core idea that generalizes
 
@@ -225,17 +261,52 @@ optional per-step hashes
 hardware/software manifest
 ```
 
-## Generalization order
+## Generalization order (updated 2026-05-26)
 
-Recommended:
+New reality:
 
 ```text
-1. Finish SD 1.5 exact proof
-2. ~~Add max_vram planner for SD 1.5~~ Done (`ExactVRAMPlanner`, commit 72a11b5)
-3. Add multi-shard loader
-4. SDXL
-5. Flux/SD3
+1. SD 1.5 exact-low-vram → DONE (including M6 stress gate)
+2. SDXL → Current work (still treated as exception / last separate implementation)
+3. Flux and beyond → First models developed directly on the generalizer
+4. Continue with other families (SD3/MMDiT, other DiT variants, etc.)
+5. After solid T2I coverage → Image-to-Image
+6. Later → Text-to-Video
 ```
 
-Do not jump to Flux before SD 1.5 has stable gates.
+**Important:** Flux is the first model where the generalizer will be exercised in anger. It is expected to reveal what must be truly shared versus family-specific after proper decomposition.
+
+Do not treat Flux as "just another model". It is the first serious test of the generalization strategy.
+
+---
+
+## Decomposition and shared primitives (working hypothesis)
+
+The long-term bet is that deep decomposition of models will reveal reusable primitives for:
+
+- Activation lifetime tracking and paging decisions
+- Weight streaming / block scheduling
+- Attention chunking strategies (full-context)
+- Memory budgeting and planning
+- CFG handling patterns (batched vs sequential)
+- Conditioning encoding + eviction
+
+Only after this decomposition should family-specific code be written. The hope is that per-family logic remains relatively thin.
+
+If this hypothesis holds, the shared memory layer (especially paging and planning) becomes the most valuable and hardened part of the system, imported by all families rather than duplicated.
+
+---
+
+## Ultimate long-term vision
+
+Run **any diffusion model** (regardless of architecture or size) at **any VRAM budget**, making OOM a non-issue for the user.
+
+The path is:
+
+- Master exact full-frame on low VRAM for T2I (starting with SDXL, then Flux-driven generalizer)
+- Extend to Image-to-Image
+- Extend to Text-to-Video
+- Continue incorporating new families as they appear, always preferring deep shared primitives over per-family reimplementation
+
+This is a multi-year architectural effort, not a quick porting exercise.
 

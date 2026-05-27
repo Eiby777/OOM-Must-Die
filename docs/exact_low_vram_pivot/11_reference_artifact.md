@@ -29,7 +29,7 @@ manifest JSON
 ```json
 {
   "artifact_version": 1,
-  "project": "DivineImage",
+  "project": "OOM Must Die",
   "mode": "reference",
   "model_family": "sd15",
   "checkpoint_path": "...",

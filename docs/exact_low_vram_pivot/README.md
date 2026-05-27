@@ -45,5 +45,5 @@ Strips change model math. They are useful, but not exact.
 
 ## One sentence
 
-DivineImage must run full-frame Stable Diffusion 1.5 on low VRAM by moving
+OOM Must Die must run full-frame Stable Diffusion 1.5 on low VRAM by moving
 weights and activations, not by changing the model.

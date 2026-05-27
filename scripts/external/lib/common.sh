@@ -14,8 +14,8 @@ detect_repo_root() {
     echo "$(cd "${candidate}" && pwd)"
     return 0
   fi
-  echo "error: cannot find DivineImage repo root." >&2
-  echo "  Clone the repo on this machine and/or export DIVINEIMAGE_REPO_ROOT=/path/to/Equinox" >&2
+  echo "error: cannot find OOM Must Die repo root." >&2
+  echo "  Clone the OOM Must Die repo and/or export DIVINEIMAGE_REPO_ROOT=/path/to/Equinox" >&2
   return 1
 }
 

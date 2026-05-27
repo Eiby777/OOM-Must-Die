@@ -5,7 +5,7 @@ Status: done
 ## Story
 
 As Eiby,
-I want a reproducible Python project with the full DivineImage stub tree,
+I want a reproducible Python project with the full OOM Must Die (DivineImage) stub tree,
 So that every subsequent story starts from a known, lint-clean baseline.
 
 ## Acceptance Criteria
@@ -81,7 +81,7 @@ Composer
 
 ### Implementation Plan
 
-Bootstrap DivineImage at workspace root (Equinox) with uv package layout, cu130 torch pin, and idempotent scaffold.sh generating Step 6 empty stubs.
+Bootstrap OOM Must Die (anteriormente DivineImage / Equinox) at workspace root with uv package layout...
 
 ### File List
 

@@ -45,4 +45,4 @@ uv run python "${SCRIPT_DIR}/download_model.py" \
   --local-dir "${MODEL_DIR}" \
   --hf-token "${HF_TOKEN}"
 
-echo "export DIVINEIMAGE_SDXL_CHECKPOINT=${MODEL_DIR}"
+echo "export DIVINEIMAGE_SDXL_CHECKPOINT=${MODEL_DIR}  # OOM Must Die"

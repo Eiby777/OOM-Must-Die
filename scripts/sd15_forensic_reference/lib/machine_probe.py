@@ -176,7 +176,7 @@ def collect_machine_probe(*, repo_root: Path, script_dir: Path) -> dict[str, Any
             "numpy": _pkg_version("numpy"),
             "pillow": _pkg_version("pillow"),
             "tqdm": _pkg_version("tqdm"),
-            "divineimage": _pkg_version("divineimage"),
+            "divineimage (OOM Must Die)": _pkg_version("divineimage"),
         },
         "torch_config": _torch_config(),
         "cuda": {

@@ -15,7 +15,7 @@ note() { lines+=("$1"); echo "$1"; }
 fail() { note "FAIL: $1"; pass=false; }
 ok() { note "OK: $1"; }
 
-note "=== DivineImage SD15 forensic reference machine check ==="
+note "=== OOM Must Die (SD15 forensic reference) machine check ==="
 note "target=1024x1024 full_sdpa batched_cfg plus forensic tensor dumps"
 note "min_vram_mb=${MIN_VRAM_MB} min_disk_gb=${MIN_DISK_GB}"
 note ""

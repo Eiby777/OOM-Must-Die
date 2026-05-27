@@ -41,8 +41,11 @@ float probe parity (reference.f16 vs paged.f16)
 512 x 512 x 20 steps paging parity validated (MAE 0)
 M6 stress prompts P0-P5 at 1024 x 20 — all PASS (MAE 0, paging forced)
 scripts/probe_sd15_stress_parity_gate.py — committed (a6d79a0)
-SDXL ExactVRAMPlanner scaffold — in progress (M9)
+SDXL work started (last allowed separate implementation)
 ```
+
+**Strategic note (2026-05-26):**  
+From Flux onwards the project will no longer build separate model implementations. All future models are developed directly against the emerging generalizer using a hybrid router + shared memory components + thin family-specific logic approach.
 
 ## Biggest missing proof
 
@@ -97,15 +100,18 @@ local vs gold cross-GPU — CLOSED as non-goal (D8); gold remains verify anchor 
 pinned step-0 + block localize probes — DONE (Outcome A)
 ```
 
-**Engineering focus now (post-M6):**
+**Engineering focus now (post-M6, 2026-05-26):**
 
 ```text
-1. Commit M6 gate script + doc updates; optional CI/local gate hook
-2. SDXL scaffold — same lossless same-stack contract (M9)
-3. Harden --max-vram-mb / planner across resolutions and models
-4. Optional --init-latent-path for verify/regression against gold bundles
-5. Generalize stream / page / chunk toolkit to other diffusion architectures
+1. Finish SDXL as the last separate implementation
+2. Begin generalizer design while working on SDXL (prepare for Flux)
+3. Use Flux as the first model developed entirely under the generalizer (router + shared paging/memory layer)
+4. Deeply decompose Flux (and subsequent models) to identify true shared primitives vs family-specific logic
+5. Harden shared memory components (paging, planning, streaming) so they can be reused across families
+6. Later: I2I → Text-to-Video under the same generalizer philosophy
 ```
+
+The long-term bet is that thorough decomposition will allow a relatively thin family-specific layer on top of strong shared memory primitives.
 
 SD 1.5 exact path status:
 

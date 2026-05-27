@@ -44,7 +44,7 @@ run_in_venv "${REPO_ROOT}" "${REPO_ROOT}/scripts/gold_reference/download_model.p
   --local-dir "${MODEL_DIR}" --hf-token "${HF_TOKEN}"
 
 export DIVINEIMAGE_SD15_CHECKPOINT="${MODEL_DIR}"
-export DIVINEIMAGE_REPO_ROOT="${REPO_ROOT}"
+export DIVINEIMAGE_REPO_ROOT="${REPO_ROOT}"  # OOM Must Die
 write_forensic_env_kv "DIVINEIMAGE_SD15_CHECKPOINT" "${MODEL_DIR}"
 write_forensic_env_kv "DIVINEIMAGE_REPO_ROOT" "${REPO_ROOT}"
 write_forensic_env_kv "DIVINEIMAGE_VENV" "$(project_venv_path "${REPO_ROOT}")"

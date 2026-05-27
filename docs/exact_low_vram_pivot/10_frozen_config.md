@@ -10,7 +10,7 @@ Do not change these while debugging exact path.
 name: sd15_512_ddim_exact_v0
 model_family: sd15
 checkpoint_layout: diffusers
-checkpoint_env: DIVINEIMAGE_SD15_CHECKPOINT
+checkpoint_env: DIVINEIMAGE_SD15_CHECKPOINT  # OOM Must Die (vars con prefijo DIVINEIMAGE se mantienen por compatibilidad)
 resolution:
   width: 512
   height: 512

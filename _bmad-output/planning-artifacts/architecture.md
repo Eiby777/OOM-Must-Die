@@ -12,7 +12,7 @@ workflowType: 'architecture'
 lastStep: 8
 status: 'complete'
 completedAt: '2026-05-23'
-project_name: 'DivineImage'
+project_name: 'OOM Must Die'
 user_name: 'Eiby'
 date: '2026-05-23'
 ---
@@ -141,7 +141,7 @@ What already runs Flux on 6 GB hardware:
 - **DeepSpeed ZeRO-Infinity** — NVMe offload + prefetch, training-shaped, inference posture doesn't transfer cleanly.
 - **xFormers / FlashAttention** — orthogonal but interacting; non-deterministic reductions in some configs disqualify them for bit-exactness.
 
-**DivineImage's wedge:** lossless (no-degradation) inference at sub-footprint hardware. Strictly stronger than ComfyUI offload on the quality axis; latency cost is the trade-off, capped at ≤10× reference.
+**OOM Must Die's wedge** (anteriormente DivineImage): lossless (no-degradation) inference at sub-footprint hardware. Strictly stronger than ComfyUI offload on the quality axis; latency cost is the trade-off, capped at ≤10× reference.
 
 ### Cross-Cutting Concerns (4 load-bearing pillars)
 
@@ -222,7 +222,7 @@ Python ML/CUDA inference runtime + CLI, based on project requirements analysis. 
 
 **Rationale for Selection:**
 
-DivineImage is a highly custom CUDA memory-hierarchy runtime. No maintained starter matches its shape (Block streaming, Activation Paging, Bit-Exact harness, per-model graph adapters). Generic ML templates add training infrastructure, wrong CUDA pins, and structure we'd delete on day one.
+OOM Must Die (DivineImage) is a highly custom CUDA memory-hierarchy runtime. No maintained starter matches its shape (Block streaming, Activation Paging, Bit-Exact harness, per-model graph adapters). Generic ML templates add training infrastructure, wrong CUDA pins, and structure we'd delete on day one.
 
 uv provides the boring foundation (reproducible deps, lockfile, venv, Python pin) without imposing architectural opinions. The addendum repo layout is the real scaffold — extended per party-mode review (interface files, protocol anchors, config package, tier-first tests).
 
@@ -396,7 +396,7 @@ docs/
 
 ### Pyramid Apex (load-bearing risk)
 
-> **DivineImage exists if and only if Ampere determinism flags survive memory pressure (A2) before a mainstream runtime ships bit-exact mode (R5) — every other decision is downstream of that race.**
+> **OOM Must Die (DivineImage) exists if and only if Ampere determinism flags survive memory pressure (A2) before a mainstream runtime ships bit-exact mode (R5) — every other decision is downstream of that race.**
 
 A2 = technical gate. R5 = temporal gate. All other ADs are execution detail.
 
@@ -649,7 +649,7 @@ Same gate at M3 for Flux. Only `models/flux.py` (and reference artifact) may be 
 - Protocols: module `protocol.py` or suffix `Protocol` — never mix with impl class names
 - Tests: `test_{behavior}.py` under `tests/tier{1,2,3}/` — never co-located in `src/`
 
-**DivineImage domain vocabulary (no synonyms):**
+**OOM Must Die domain vocabulary (no synonyms):**  # (anteriormente DivineImage)
 
 | Concept | Canonical name | Banned synonyms |
 |---|---|---|

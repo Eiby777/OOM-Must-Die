@@ -123,7 +123,7 @@ gold_recapture_deterministic_flags_strict
   "label": "...",
   "created_utc": "...",
   "host": "...",
-  "project": "DivineImage",
+  "project": "OOM Must Die",
   "objective": "localize 3060 vs 4090 first divergence",
   "frozen_config_name": "sd15_1024_ddim_gold_v0",
   "model_family": "sd15",
@@ -259,7 +259,7 @@ safetensors
 numpy
 pillow
 tqdm
-divineimage package version if installed
+OOM Must Die (paquete Python: divineimage) — versión si está instalada
 ```
 
 Also record:

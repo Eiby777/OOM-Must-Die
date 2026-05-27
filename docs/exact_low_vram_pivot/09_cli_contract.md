@@ -117,7 +117,7 @@ Reject:
 Example with budget:
 
 ```bash
-uv run divineimage generate \
+uv run divineimage generate \  # (transitorio; nombre oficial OOM Must Die)
   --model sd15 \
   --mode prod \
   --memory-mode exact-low-vram \
@@ -134,7 +134,7 @@ uv run divineimage generate \
 Reference:
 
 ```bash
-uv run divineimage generate \
+uv run divineimage generate \  # (transitorio; nombre oficial OOM Must Die)
   --model sd15 \
   --run-mode verify \
   --memory-mode reference \
@@ -147,7 +147,7 @@ uv run divineimage generate \
 Exact low VRAM:
 
 ```bash
-uv run divineimage generate \
+uv run divineimage generate \  # (transitorio; nombre oficial OOM Must Die)
   --model sd15 \
   --run-mode verify \
   --memory-mode exact-low-vram \
@@ -160,7 +160,7 @@ uv run divineimage generate \
 Approx:
 
 ```bash
-uv run divineimage generate \
+uv run divineimage generate \  # (transitorio; nombre oficial OOM Must Die)
   --model sd15 \
   --run-mode prod \
   --memory-mode approx-low-vram \

@@ -4,7 +4,7 @@ Automated scripts for **Vast.ai** or any Linux VM with a **24 GB GPU** (1024×10
 
 ## Before you start
 
-1. **Clone the full DivineImage repo** on the VM (these scripts need the `divineimage` Python package).
+1. **Clone the full OOM Must Die repo** on the VM (these scripts need the `divineimage` Python package — nombre interno).
 2. Copy or use `scripts/external/` from the repo.
 3. Have a **Hugging Face token** for faster model download.
 

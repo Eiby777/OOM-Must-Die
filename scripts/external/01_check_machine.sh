@@ -22,7 +22,7 @@ note() { lines+=("$1"); echo "$1"; }
 fail() { note "FAIL: $1"; pass=false; }
 ok() { note "OK: $1"; }
 
-note "=== DivineImage external VM check ==="
+note "=== OOM Must Die (external VM check) ==="
 note "timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 note "target=${TARGET_WIDTH}x${TARGET_HEIGHT} full SDPA reference"
 note "min_vram_mb=${MIN_VRAM_MB} min_disk_gb=${MIN_DISK_GB}"

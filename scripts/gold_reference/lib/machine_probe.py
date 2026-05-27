@@ -114,7 +114,7 @@ def collect_machine_probe(*, repo_root: Path, script_dir: Path) -> dict[str, Any
             "huggingface_hub": _pkg_version("huggingface-hub"),
             "safetensors": _pkg_version("safetensors"),
             "pillow": _pkg_version("pillow"),
-            "divineimage": _pkg_version("divineimage"),
+            "divineimage (OOM Must Die)": _pkg_version("divineimage"),
         },
         "cuda": {
             "available": torch.cuda.is_available(),

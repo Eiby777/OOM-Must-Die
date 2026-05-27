@@ -20,7 +20,7 @@ Epic 1 / M1 assumed **“Engine runs SD 1.5 native (no streaming)”** (addendum
 5. Checkpoint → tensor wiring (`--checkpoint` / env)
 6. Pipeline + engine calling the above (replacing `_stub_forward` and diffusers bridge)
 
-Stories 1.7–1.12 were marked **done** with contract tests on stubs. **UJ-1 (first real Bit-Exact image on 3060 via DivineImage stack) was not achieved.**
+Stories 1.7–1.12 were marked **done** with contract tests on stubs. **UJ-1 (first real Bit-Exact image on 3060 via OOM Must Die / DivineImage stack) was not achieved.**
 
 ## Ad-hoc work outside sprint (commit `8a29adc`)
 

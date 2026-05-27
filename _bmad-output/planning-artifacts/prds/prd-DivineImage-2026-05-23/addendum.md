@@ -1,4 +1,4 @@
-# DivineImage — Addendum
+# DivineImage — Addendum (OOM Must Die)
 
 ## Hardware Profile (resolved 2026-05-23)
 

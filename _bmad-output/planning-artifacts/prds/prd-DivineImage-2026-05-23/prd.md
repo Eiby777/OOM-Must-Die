@@ -5,7 +5,7 @@ created: 2026-05-23
 updated: 2026-05-23
 ---
 
-# PRD: DivineImage
+# PRD: DivineImage (proyecto renombrado a OOM Must Die en mayo 2026)
 *Working title. Confirm.*
 
 > **Doc context.** Doc for builder + LLM. All docs caveman english, dense, LLM-optimized. No human-prose padding.

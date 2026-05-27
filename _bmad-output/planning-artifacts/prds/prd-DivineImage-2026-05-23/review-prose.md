@@ -1,4 +1,4 @@
-# Prose Review — DivineImage PRD + Addendum
+# Prose Review — DivineImage PRD + Addendum (OOM Must Die)
 
 **Reviewer mode:** LLM  
 **Style guide:** Caveman English (intentional, per NFR-10). Fragments, dropped articles, terse constructs preserved. Only flagged: inconsistent terminology, glossary drift, broken cross-references, subject-verb parseability errors, spelling.  

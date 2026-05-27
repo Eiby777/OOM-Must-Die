@@ -163,7 +163,7 @@ def main() -> None:
     args = parser.parse_args()
 
     repo_root = Path(
-        os.environ.get("DIVINEIMAGE_REPO_ROOT", _SCRIPT_DIR.parents[1]),
+        os.environ.get("DIVINEIMAGE_REPO_ROOT", _SCRIPT_DIR.parents[1]),  # OOM Must Die
     ).expanduser().resolve()
     load_dotenv(repo_root / ".env")
     gold_env = _SCRIPT_DIR / "gold.env"

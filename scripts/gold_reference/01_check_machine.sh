@@ -18,7 +18,7 @@ note() { lines+=("$1"); echo "$1"; }
 fail() { note "FAIL: $1"; pass=false; }
 ok() { note "OK: $1"; }
 
-note "=== DivineImage GOLD reference machine check ==="
+note "=== OOM Must Die (GOLD reference) machine check ==="
 note "inference_path=full_sdpa+batched_cfg+no_chunk+no_paging"
 note "target=${TARGET_WIDTH}x${TARGET_HEIGHT} (requires ~40 GB VRAM — rent 48 GB GPU)"
 note "min_vram_mb=${MIN_VRAM_MB} min_disk_gb=${MIN_DISK_GB}"

@@ -1,4 +1,6 @@
-# DivineImage (Equinox) — Visión y arquitectura
+# OOM Must Die (anteriormente DivineImage / Equinox) — Visión y arquitectura
+
+**Nombre oficial del proyecto:** OOM Must Die
 
 Documento de contexto para revisión externa. Estado a **mayo 2026**.
 
@@ -6,7 +8,7 @@ Documento de contexto para revisión externa. Estado a **mayo 2026**.
 
 ## 1. Idea del proyecto
 
-**DivineImage** es un runtime de inferencia CUDA para modelos de difusión (Stable Diffusion 1.5, SDXL, Flux…) pensado para **hardware con poca VRAM** (objetivo: desde ~4 GB, desarrollo en RTX 3060 Laptop 6 GB).
+**OOM Must Die** es un runtime de inferencia CUDA para modelos de difusión (Stable Diffusion 1.5, SDXL, Flux…) pensado para **hardware con poca VRAM** (objetivo: desde ~4 GB, desarrollo en RTX 3060 Laptop 6 GB). El nombre anterior del proyecto fue DivineImage.
 
 La promesa central: **misma calidad que una referencia “ideal”** (sin cuantización, sin destilación, sin degradar el modelo), pero ejecutando con:
 
@@ -17,7 +19,9 @@ La promesa central: **misma calidad que una referencia “ideal”** (sin cuanti
 
 No es un wrapper de diffusers para producción: la intención es **reimplementación nativa** + motor de memoria propio. diffusers/transformers se usan donde aún no hay paridad nativa completa o como referencia en tests.
 
-**Repositorio:** carpeta `Equinox`, paquete Python `divineimage`.
+**Nombre oficial:** OOM Must Die  
+**Paquete Python (implementación):** `divineimage`  
+**Repositorio (carpeta en disco):** `OOM Must Die` (anteriormente Equinox)
 
 ---
 
@@ -38,7 +42,7 @@ Dos palancas principales en este codebase:
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
-│  CLI (divineimage generate | capture-reference | verify)    │
+│  CLI (oom generate | divineimage generate — transitorio)    │
 └───────────────────────────┬─────────────────────────────────┘
                             │
 ┌───────────────────────────▼─────────────────────────────────┐
@@ -224,7 +228,7 @@ uv run python scripts/gen_comparison_images.py
 # → ~/.hermes/image_cache/strips_normal.png, strips_w64.png
 
 # Generación CLI
-uv run divineimage generate --model sd15 --mode prod \
+uv run divineimage generate --model sd15 --mode prod \  # CLI transitorio; futuro: `oom` o `oomd`
   --prompt "a red cube" --seed 42 --reference ./out \
   --checkpoint "$DIVINEIMAGE_SD15_CHECKPOINT" --strips --max-vram-mb 4000
 ```

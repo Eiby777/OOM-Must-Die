@@ -47,7 +47,7 @@ REPO_ROOT="$(detect_repo_root)"
 load_external_env
 require_project_venv "${REPO_ROOT}"
 
-if [[ -z "${DIVINEIMAGE_SD15_CHECKPOINT:-}" ]]; then
+if [[ -z "${DIVINEIMAGE_SD15_CHECKPOINT:-}" ]]; then  # OOM Must Die (DIVINEIMAGE_* vars legacy)
   echo "error: DIVINEIMAGE_SD15_CHECKPOINT not set — run ./02_download_model.sh first" >&2
   exit 1
 fi

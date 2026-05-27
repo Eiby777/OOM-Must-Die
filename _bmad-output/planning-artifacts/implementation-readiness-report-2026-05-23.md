@@ -23,7 +23,7 @@ uxDesignConfirmedAbsent: true
 # Implementation Readiness Assessment Report
 
 **Date:** 2026-05-23
-**Project:** DivineImage
+**Project:** OOM Must Die (anteriormente DivineImage)
 
 ## Document Inventory
 

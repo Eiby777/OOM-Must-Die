@@ -49,7 +49,11 @@ DEFAULT_OUTPUT_SHAPE = (1, 3, 512, 512)
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="divineimage")
+    parser = argparse.ArgumentParser(
+        prog="divineimage",
+        description="OOM Must Die — Lossless diffusion inference at any VRAM budget (nombre oficial del proyecto)",
+        epilog="CLI actual: divineimage (transitorio). Futuro comando recomendado: oom o oommustdie.",
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     flag_parser = argparse.ArgumentParser(add_help=False)

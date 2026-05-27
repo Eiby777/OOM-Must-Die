@@ -34,7 +34,7 @@ chunked attention enabled
 Command shape:
 
 ```bash
-uv run divineimage generate --model sd15 --mode prod \
+uv run divineimage generate --model sd15 --mode prod \  # CLI: futuro nombre `oom` / `oomd`
   --memory-mode exact-low-vram \
   --width 1024 --height 1024 --steps 2 \
   --prompt "a red cube" --seed 42 \

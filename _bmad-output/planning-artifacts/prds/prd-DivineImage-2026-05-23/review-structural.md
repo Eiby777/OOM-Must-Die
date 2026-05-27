@@ -7,7 +7,7 @@
 
 ## Document Summary
 
-- **Purpose:** Define DivineImage (lossless diffusion-model inference runtime for sub-VRAM hardware): what it does, success bar, architecture, build plan
+- **Purpose:** Define DivineImage / OOM Must Die (lossless diffusion-model inference runtime for sub-VRAM hardware)
 - **Audience:** LLM facilitator (drives architecture/sprint planning) + solo developer (Eiby)
 - **Reader type:** llm — LLM-Reader Principles apply; style override: CAVEMAN ENGLISH (NFR-10), dense structured format, cuts/merges/condenses preferred
 - **Structure model:** Strategic/Context (Pyramid) — PRD. Explanation (Conceptual) — Addendum.

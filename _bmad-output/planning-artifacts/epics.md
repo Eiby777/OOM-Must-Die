@@ -9,11 +9,11 @@ inputDocuments:
   - architecture.md
 ---
 
-# DivineImage - Epic Breakdown
+# OOM Must Die (anteriormente DivineImage) - Epic Breakdown
 
 ## Overview
 
-This document provides the complete epic and story breakdown for DivineImage, decomposing the requirements from the PRD, UX Design if it exists, and Architecture requirements into implementable stories.
+This document provides the complete epic and story breakdown for OOM Must Die (anteriormente DivineImage), decomposing the requirements from the PRD, UX Design if it exists, and Architecture requirements into implementable stories.
 
 ## Requirements Inventory
 
@@ -128,7 +128,7 @@ First user-visible win: generate a Bit-Exact SD 1.5 image on the 3060 with verif
 **Internal groups:** 1a engine core · 1b SD15 pipeline (stub) · 1c tier3 gate scaffold
 
 ### Epic 1B: SD 1.5 Native Inference — UJ-1 Completion
-Complete real SD 1.5 forward on RTX 3060 6 GB using the DivineImage stack (no diffusers).
+Complete real SD 1.5 forward on RTX 3060 6 GB using the OOM Must Die stack (no diffusers).
 **FRs covered:** FR-10, FR-13, FR-15 (self-ref), FR-8 (real batched CFG)
 **Done signal:** `divineimage generate` native image on 3060; self-ref byte-identical; diffusers bridge removed from runtime path; Epic 2 unblocked
 **Depends on:** Epic 1 done · **Blocks:** Epic 2
@@ -140,7 +140,7 @@ Run SDXL adapter + pinned offload streaming on 6 GB; prove AD-14 plug-and-play (
 **Depends on:** Epic 1B done · **Blocks:** Epic 2B (done), Epic 3
 
 ### Epic 2B: SDXL Native Inference — UJ-2 Completion
-Complete real SDXL forward through streaming runner on RTX 3060 6 GB using the DivineImage stack (no diffusers).
+Complete real SDXL forward through streaming runner on RTX 3060 6 GB using the OOM Must Die stack (no diffusers).
 **FRs covered:** FR-10, FR-13, FR-15 (self-ref), FR-6, FR-17, FR-18 (native path)
 **Done signal (2026-05-24):** `divineimage generate --model sdxl --mode=prod` native 1024² with prompt; self-ref byte-identical when local diffusers checkpoint set; AD-14 preserved. **Tier3 model validation** (cross-ref vs vast.ai, latency ≤ 5× reference) deferred until architecture complete in Epic 3 — see `deferred-work.md`.
 **Depends on:** Epic 2 done · **Blocks:** Epic 3 adapter contract; Epic 3 owns full UJ-2 Bit-Exact vs reference bundle
