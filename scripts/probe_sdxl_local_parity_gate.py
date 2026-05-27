@@ -2,6 +2,12 @@
 
 Modeled after probe_sd15_local_parity_gate.py but adapted for SDXL
 (dual text encoders, pooled embeds, time_ids, SDXL planner).
+
+Step count philosophy (per project guidelines):
+- Default = 4 steps: Fast enough for development and most parity validation.
+- Use --steps 12 or 20 only when doing final "same-GPU lossless contract" gates.
+- Numerical metrics (MAE, max diff, per-step hashes) matter more than visual inspection.
+  If the numbers are solid, long runs are mainly to catch accumulation of tiny errors.
 """
 
 from __future__ import annotations
@@ -106,10 +112,14 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--prompt", default="a red cube on a wooden table")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--steps", type=int, default=20)
+    parser.add_argument("--steps", type=int, default=4,
+                        help="Number of denoising steps. Use 4 for fast development/validation. "
+                             "Use 12-20 only for final serious parity gates (see project philosophy).")
     parser.add_argument("--width", type=int, default=1024)
     parser.add_argument("--height", type=int, default=1024)
-    parser.add_argument("--max-vram-mb", type=int, default=5500)
+    parser.add_argument("--max-vram-mb", type=int, default=6000,
+                        help="VRAM budget. For 1024x1024 SDXL on 6-8GB cards, 5500-6500 is typical. "
+                             "The planner will decide chunk size + whether to force paging.")
     parser.add_argument(
         "--output-dir",
         type=Path,
@@ -212,6 +222,11 @@ def main() -> None:
     print(f"\nReport written to: {report_path}")
 
     append_parity_report_lines(output_dir, compare_lines)
+
+    print("\n--- Usage notes ---")
+    print("Fast development:  python scripts/probe_sdxl_local_parity_gate.py --steps 4")
+    print("Serious gate:      python scripts/probe_sdxl_local_parity_gate.py --steps 20 --max-vram-mb 5500")
+    print("The important thing is numerical parity (MAE + max diff), not pretty images.")
 
 
 if __name__ == "__main__":
