@@ -78,7 +78,6 @@ class SD15Native:
         self._text_encoder = self._load_text_encoder(paths)
         self._vae = self._load_vae(paths)
         self._scheduler = DDIMScheduler.from_pretrained(str(paths.root / "scheduler"))
-        self._strips_scheduler = NativeDDIMScheduler()
 
     def _load_text_encoder(self, paths) -> CLIPTextModel:
         model = CLIPTextModel()
@@ -147,25 +146,19 @@ class SD15Native:
         uncond: torch.Tensor,
         num_steps: int | None = None,
         guidance_scale: float | None = None,
-        use_strips: bool = False,
         sequential_cfg: bool = False,
         max_vram_mb: int | None = None,
         page_activations: bool = False,
         exact_vram_plan: ExactVRAMPlan | None = None,
         progress: StepProgress | None = None,
     ) -> torch.Tensor:
-        """CFG denoising (batch=2 by default), optionally sequential or via strips.
-
-        When use_strips=True, the latent is processed in vertical strips
-        to cap peak VRAM.  Pass max_vram_mb to auto-compute strip window
-        size from a VRAM budget (otherwise defaults to window=64).
+        """CFG denoising (batch=2 by default) or sequential.
 
         sequential_cfg=True runs uncond then cond as separate forwards (batch=1).
         """
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
-        scheduler = self._strips_scheduler if use_strips else self._scheduler
-        scheduler.set_timesteps(steps, self.device)
+        self._scheduler.set_timesteps(steps, self.device)
         plan = exact_vram_plan
         if plan is not None:
             page_activations = plan.page_activations
@@ -185,37 +178,16 @@ class SD15Native:
             native_forward=True,
             page_activations=page_activations,
         )
-        stripper = None
-        if use_strips:
-            from divineimage.models.sd15.stripping import StrippingDenoiser
-
-            kwargs: dict = {}
-            if max_vram_mb is not None:
-                kwargs["max_vram_mb"] = max_vram_mb
-            stripper = StrippingDenoiser(runner, **kwargs)
 
         current = latents
-        timesteps = list(scheduler.timesteps)
+        timesteps = list(self._scheduler.timesteps)
         if progress is not None:
             progress.start(len(timesteps))
         with attention_query_chunk_size(attention_chunk):
             for _step_index, timestep in enumerate(timesteps):
                 t = int(timestep)
-                if use_strips:
-                    assert stripper is not None
-                    latent_input = scheduler.scale_model_input(current, t)
-                    noise_pred_u = stripper.denoise_step(
-                        latent_input, timestep=t, encoder_hidden_states=uncond,
-                    )
-                    gc.collect()
-                    torch.cuda.synchronize()
-                    torch.cuda.empty_cache()
-                    noise_pred_c = stripper.denoise_step(
-                        latent_input, timestep=t, encoder_hidden_states=cond,
-                    )
-                    guided = noise_pred_u + scale * (noise_pred_c - noise_pred_u)
-                elif sequential_cfg:
-                    latent_input = scheduler.scale_model_input(current, t)
+                if sequential_cfg:
+                    latent_input = self._scheduler.scale_model_input(current, t)
                     noise_pred_u = runner.run_unet_step(
                         latent_input,
                         timestep=t,
@@ -232,7 +204,7 @@ class SD15Native:
                     guided = combine_noise_preds(noise_pred_u, noise_pred_c, scale)
                 else:
                     batched_latent = torch.cat([current, current], dim=0)
-                    batched_latent = scheduler.scale_model_input(batched_latent, t)
+                    batched_latent = self._scheduler.scale_model_input(batched_latent, t)
                     context = torch.cat([uncond, cond], dim=0)
                     noise_pred = runner.run_unet_step(
                         batched_latent,
@@ -241,12 +213,10 @@ class SD15Native:
                     )
                     pred_u, pred_c = split_batched_noise_preds(noise_pred)
                     guided = combine_noise_preds(pred_u, pred_c, scale).unsqueeze(0)
-                if use_strips:
-                    prev = scheduler.step(guided.squeeze(0), t, current.squeeze(0))
-                else:
-                    prev = scheduler.step(
-                        guided.squeeze(0), t, current.squeeze(0),
-                    ).prev_sample
+
+                prev = self._scheduler.step(
+                    guided.squeeze(0), t, current.squeeze(0),
+                ).prev_sample
                 current = prev.unsqueeze(0)
                 if progress is not None:
                     progress.step_done()
@@ -262,18 +232,13 @@ class SD15Native:
         seed: int,
         num_steps: int | None = None,
         guidance_scale: float | None = None,
-        use_strips: bool = False,
         sequential_cfg: bool = False,
         max_vram_mb: int | None = None,
         page_activations: bool = False,
         exact_vram_plan: ExactVRAMPlan | None = None,
         progress: StepProgress | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, bool]:
-        """Return (image CHW float16 on CPU, latent CHW f16, text_encoder_evicted).
-
-        Set use_strips=True for low-VRAM mode.
-        Pass max_vram_mb to auto-tune strip window from a VRAM budget.
-        """
+        """Return (image CHW float16 on CPU, latent CHW f16, text_encoder_evicted)."""
         cond, uncond = self.encode_prompt(prompt)
         if progress is not None:
             print("text encode: done", file=sys.stderr, flush=True)
@@ -285,7 +250,6 @@ class SD15Native:
             uncond=uncond,
             num_steps=num_steps,
             guidance_scale=guidance_scale,
-            use_strips=use_strips,
             sequential_cfg=sequential_cfg,
             max_vram_mb=max_vram_mb,
             page_activations=page_activations,

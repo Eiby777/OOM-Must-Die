@@ -2,28 +2,18 @@
 
 Goal: names must show truth.
 
-## Modes
+## Modes (after strips retirement)
 
-Use these names or close names.
+Only two memory modes exist:
 
 ```text
 --memory-mode reference
 --memory-mode exact-low-vram
---memory-mode approx-low-vram
 ```
 
-Current project may already use `--mode prod` and `--strips`.
-
-Keep `prod` vs `verify` for instrumentation.
-
-Do not use `prod` to mean memory mode.
-
-Better split:
-
-```text
---run-mode prod|verify
---memory-mode reference|exact-low-vram|approx-low-vram
-```
+The previous `approx-low-vram` (strips) mode was removed entirely (Decision D9).
+Strips was an early pre-paging experiment that altered model math and is no longer present
+in the codebase.
 
 ## Reference mode
 

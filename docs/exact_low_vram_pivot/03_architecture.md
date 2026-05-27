@@ -16,27 +16,22 @@ MemoryManager
 WeightStreamer + ActivationPager
 ```
 
-## Modes
+## Modes (post-strips retirement)
 
-Use clear modes.
+Only two supported modes remain:
 
 ```text
 reference
-  full-frame normal path
-  no memory tricks unless they are already proven exact
+  Full-frame normal path. No memory tricks unless already proven exact.
 
 exact-low-vram
-  full-frame model math
-  weight streaming
-  activation paging
-  exact scheduler
-  no strips
-
-approx-low-vram
-  strips allowed
-  quality measured
-  not part of pixel-perfect promise
+  Full-frame model math.
+  Weight streaming + activation paging + chunked full-context attention.
+  The only supported low-VRAM strategy.
 ```
+
+The previous `approx-low-vram` path (based on spatial strips) was retired (see Decision D9).
+It changed model mathematics and was an earlier experiment before paging techniques matured.
 
 ## Exact path rule
 

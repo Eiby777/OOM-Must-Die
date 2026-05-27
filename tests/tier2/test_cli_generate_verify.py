@@ -104,46 +104,6 @@ def test_generate_rejects_invalid_steps(tmp_path: Path) -> None:
         )
 
 
-def test_prod_mode_rejects_strips_with_stub(tmp_path: Path) -> None:
-    bundle = tmp_path / "out"
-    with pytest.raises(RuntimeError, match="--strips requires native sd15"):
-        _run_cli(
-            [
-                "generate",
-                "--model",
-                "sd15",
-                "--prompt",
-                "cli-smoke",
-                "--seed",
-                "42",
-                "--reference",
-                str(bundle),
-                "--strips",
-            ],
-        )
-
-
-def test_exact_low_vram_rejects_strips(tmp_path: Path) -> None:
-    bundle = tmp_path / "out"
-    with pytest.raises(RuntimeError, match="exact-low-vram cannot use --strips"):
-        _run_cli(
-            [
-                "generate",
-                "--model",
-                "sd15",
-                "--prompt",
-                "cli-smoke",
-                "--seed",
-                "42",
-                "--reference",
-                str(bundle),
-                "--memory-mode",
-                "exact-low-vram",
-                "--strips",
-            ],
-        )
-
-
 def test_exact_low_vram_accepts_max_vram_mb_stub(tmp_path: Path) -> None:
     bundle = tmp_path / "out"
     code = _run_cli(
@@ -189,66 +149,6 @@ def test_exact_low_vram_rejects_impossible_budget(tmp_path: Path) -> None:
                 "1024",
                 "--height",
                 "1024",
-            ],
-        )
-
-
-def test_reference_memory_mode_rejects_strips(tmp_path: Path) -> None:
-    bundle = tmp_path / "out"
-    with pytest.raises(RuntimeError, match="reference cannot use --strips"):
-        _run_cli(
-            [
-                "generate",
-                "--model",
-                "sd15",
-                "--prompt",
-                "cli-smoke",
-                "--seed",
-                "42",
-                "--reference",
-                str(bundle),
-                "--memory-mode",
-                "reference",
-                "--strips",
-            ],
-        )
-
-
-def test_approx_low_vram_implies_strips_and_rejects_stub(tmp_path: Path) -> None:
-    bundle = tmp_path / "out"
-    with pytest.raises(RuntimeError, match="--strips requires native sd15"):
-        _run_cli(
-            [
-                "generate",
-                "--model",
-                "sd15",
-                "--prompt",
-                "cli-smoke",
-                "--seed",
-                "42",
-                "--reference",
-                str(bundle),
-                "--memory-mode",
-                "approx-low-vram",
-            ],
-        )
-
-
-def test_strips_rejected_for_sdxl(tmp_path: Path) -> None:
-    bundle = tmp_path / "out"
-    with pytest.raises(RuntimeError, match="only supported for sd15"):
-        _run_cli(
-            [
-                "generate",
-                "--model",
-                "sdxl",
-                "--prompt",
-                "cli-smoke",
-                "--seed",
-                "42",
-                "--reference",
-                str(bundle),
-                "--strips",
             ],
         )
 

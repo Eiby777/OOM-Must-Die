@@ -19,7 +19,12 @@ More time is OK.
 
 Do not make spatial strips the main path.
 
-Strips change model math. They are useful, but not exact.
+The strips-based approximate path (overlapping vertical windows) was an early experiment
+that was later retired once proper exact techniques (activation paging + chunked full-context
+attention) proved viable.
+
+Only documentation retains the record of that path. The codebase is now 100% focused on
+the exact-low-vram contract.
 
 ## Read order
 

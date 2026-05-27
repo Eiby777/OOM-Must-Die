@@ -151,8 +151,8 @@ def plan_exact_vram(
     heads: int = ATTENTION_HEADS,
 ) -> ExactVRAMPlan:
     """Build an exact-path memory plan for SDXL full-frame inference."""
-    if memory_mode == "approx-low-vram":
-        raise ValueError("sdxl_exact_vram_planner: use strip auto-tuning for approx-low-vram")
+    if memory_mode not in ("reference", "exact-low-vram"):
+        raise ValueError(f"sdxl_exact_vram_planner: unknown memory_mode {memory_mode!r}")
 
     if max_vram_mb is None:
         if memory_mode == "exact-low-vram":

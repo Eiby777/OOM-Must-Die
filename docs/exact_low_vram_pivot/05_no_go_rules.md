@@ -2,15 +2,17 @@
 
 These rules protect project from drift.
 
-## Do not use strips for exact mode
+## Strips / approx-low-vram path retired (Decision D9)
 
-No spatial latent crop in exact path.
+The approximate low-VRAM path based on overlapping vertical strips was completely removed
+from the codebase (code, CLI, tests, and supporting modules).
 
-No vertical strips.
-No horizontal strips.
-No windowed UNet attention.
+Reason: It was an early pragmatic attempt before proper activation paging + chunked
+full-context attention existed. It changed model mathematics (attention context and
+border behavior) and was never part of the exact contract.
 
-Strips belong only to `approx-low-vram`.
+The project is now exclusively focused on the exact-low-vram path. Documentation preserves
+the historical record; no runtime code for strips remains.
 
 ## Do not expand scope before first win
 

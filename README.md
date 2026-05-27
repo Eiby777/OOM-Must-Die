@@ -17,13 +17,12 @@ La mayoría de soluciones low-VRAM para difusión eligen aproximar el modelo (st
 **Modo exacto (`exact-low-vram`):**
 - Matemática idéntica al camino de referencia en la misma máquina y stack
 - Sin strips, sin ventanas de atención, sin cambios en el grafo computacional
-- Solo se mueven bytes (streaming de pesos, paging de activaciones, chunking de atención que preserva contexto completo)
+- Solo se mueven bytes (streaming de pesos + paging de activaciones + chunking de atención que preserva contexto completo)
 
-**Modo aproximado (`approx-low-vram`):**
-- Strips y otras técnicas de reducción espacial permitidas
-- Útil para latencia, pero explícitamente no es el camino de referencia
-
-La diferencia no es de ingeniería. Es de contrato.
+El camino aproximado basado en strips (`approx-low-vram`) fue un experimento temprano
+(anterior al paging de activaciones) que alteraba la matemática del modelo. Fue retirado
+completamente (ver Decision D9 en la documentación). El proyecto está 100% enfocado en el
+camino exacto.
 
 ---
 
@@ -33,7 +32,7 @@ La diferencia no es de ingeniería. Es de contrato.
 - Contrato de exactitud validado en misma GPU: MAE 0 entre camino de referencia y camino con paging + chunked attention (gates M5 y M6 con prompts de estrés)
 - Streaming de bloques del UNet + paging de conexiones residuales + chunked full-context attention
 - Planificador de VRAM (`--max-vram-mb`) que decide chunk size y activación de paging
-- CLI con tres modos de memoria claramente separados (`reference`, `exact-low-vram`, `approx-low-vram`)
+- CLI con dos modos de memoria claramente separados (`reference`, `exact-low-vram`)
 - Infraestructura de verificación rigurosa: gold references, forensic bundles en RTX 4090, probes de paridad por paso, localización de drift
 
 El trabajo de validación cross-GPU (3060 vs 4090) demostró que las diferencias de fp16 y generadores CUDA son comportamiento inherente de máquina y stack, no bugs del motor de memoria. El contrato se ajustó en consecuencia: **lossless en el mismo stack**, no bit-exact entre GPUs distintas (Decision D8).

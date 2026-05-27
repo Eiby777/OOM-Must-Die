@@ -135,3 +135,33 @@ verify mode  = optional MAE vs gold/forensic anchor (not hash-exact cross-machin
 retired      = "small GPU same bytes as 24 GB GPU" as primary objective
 ```
 
+## D9: Strips / approx-low-vram path retired (2026-05-xx)
+
+Decision:
+
+```text
+The entire approximate low-VRAM path (overlapping vertical strips / StrippingDenoiser)
+is removed from the codebase.
+
+Strips was an early pragmatic experiment (pre-activation paging) that changed model
+mathematics and was never part of the exact contract.
+```
+
+Reason:
+
+```text
+- It alters attention context and convolution border behavior → not mathematically exact.
+- The project later succeeded with proper exact techniques: weight streaming + activation
+  paging to pinned RAM + chunked full-context attention.
+- Maintaining two divergent code paths (exact vs approx) became unnecessary complexity.
+- Decision: full focus on the exact-low-vram path only.
+```
+
+Historical note:
+
+The strips implementation (generic StrippingDenoiser + window primitives + SD15 shims)
+and all related CLI flags (`--strips`, `approx-low-vram` memory mode) were deleted.
+Only documentation retains the record that this was an earlier, discarded approach
+before the paging + chunking strategy proved viable for true full-frame exact inference
+on low VRAM.
+```

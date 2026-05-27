@@ -79,11 +79,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     flag_parser.add_argument(
         "--memory-mode",
-        choices=("reference", "exact-low-vram", "approx-low-vram"),
+        choices=("reference", "exact-low-vram"),
         default=None,
         help=(
-            "Memory strategy: reference/full-frame, exact-low-vram/full-frame exact, "
-            "or approx-low-vram/strips"
+            "Memory strategy: reference (full frame, no tricks) or "
+            "exact-low-vram (weight streaming + activation paging + chunked attention)"
         ),
     )
     flag_parser.add_argument(
@@ -111,18 +111,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Number of denoising steps (defaults: stub=4, native sd15/sdxl=20)",
     )
     flag_parser.add_argument(
-        "--strips",
-        action="store_true",
-        help="SD 1.5: low-VRAM overlapping-strip UNet inference",
-    )
-    flag_parser.add_argument(
         "--max-vram-mb",
         type=int,
         default=None,
         metavar="MB",
         help=(
-            "SD 1.5 VRAM budget (MB). exact-low-vram/reference: attention chunk + paging. "
-            "approx/strips: auto strip window (implies --strips)."
+            "VRAM budget in MB. Controls attention chunk size and whether to enable "
+            "activation paging in exact-low-vram mode."
         ),
     )
 
@@ -266,22 +261,15 @@ def _require_native(args: argparse.Namespace) -> bool:
     return args.mode == "prod"
 
 
-def _resolve_sd15_strips(args: argparse.Namespace) -> tuple[bool, int | None]:
-    """Return (use_strips, max_vram_mb) from CLI flags."""
-    if args.strips and args.memory_mode in ("exact-low-vram", "reference"):
-        raise RuntimeError(f"cli: {args.memory_mode} cannot use --strips")
-    if args.memory_mode in ("exact-low-vram", "reference"):
-        max_vram_mb = args.max_vram_mb
-        if max_vram_mb is not None and max_vram_mb <= 0:
-            raise RuntimeError(f"cli: --max-vram-mb must be positive, got {max_vram_mb}")
-        return False, max_vram_mb
-
-    explicit_strips = bool(args.strips or args.max_vram_mb is not None)
-    use_strips = bool(explicit_strips or args.memory_mode == "approx-low-vram")
+def _resolve_sd15_memory_plan(
+    args: argparse.Namespace,
+) -> tuple[int | None, str]:
+    """Resolve memory settings for SD15. Returns (max_vram_mb, memory_mode)."""
+    memory_mode = args.memory_mode or "reference"
     max_vram_mb = args.max_vram_mb
     if max_vram_mb is not None and max_vram_mb <= 0:
         raise RuntimeError(f"cli: --max-vram-mb must be positive, got {max_vram_mb}")
-    return use_strips, max_vram_mb
+    return max_vram_mb, memory_mode
 
 
 def _resolve_sd15_exact_plan(
@@ -289,13 +277,10 @@ def _resolve_sd15_exact_plan(
     *,
     image_h: int,
     image_w: int,
-    use_strips: bool,
 ) -> ExactVRAMPlan | None:
-    if use_strips or args.model != "sd15":
+    if args.model != "sd15":
         return None
     memory_mode = args.memory_mode or "reference"
-    if memory_mode == "approx-low-vram":
-        return None
     max_vram_mb = args.max_vram_mb
     if max_vram_mb is None and memory_mode != "exact-low-vram":
         return None
@@ -305,19 +290,6 @@ def _resolve_sd15_exact_plan(
         latent_h=image_h // 8,
         latent_w=image_w // 8,
     )
-
-
-def _validate_strips_flags(args: argparse.Namespace, *, stub: bool) -> None:
-    use_strips, _ = _resolve_sd15_strips(args)
-    if not use_strips:
-        return
-    if args.model != "sd15":
-        raise RuntimeError("cli: --strips and --max-vram-mb are only supported for sd15")
-    if stub:
-        raise RuntimeError(
-            "cli: --strips requires native sd15 inference; "
-            "unset DIVINEIMAGE_USE_STUB and set DIVINEIMAGE_SD15_CHECKPOINT",
-        )
 
 
 def _validate_image_size(args: argparse.Namespace) -> None:
@@ -339,9 +311,6 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool, Pipeline
         raise RuntimeError(f"cli: unknown model adapter {args.model!r}")
     require_native = _require_native(args)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    use_strips, max_vram_mb = _resolve_sd15_strips(args)
-    if use_strips and args.model != "sd15":
-        raise RuntimeError("cli: --strips and --max-vram-mb are only supported for sd15")
     steps = 4
     if args.model == "sdxl":
         image_h = args.height or 1024
@@ -401,16 +370,15 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool, Pipeline
 
     stub = resolve_use_stub(None, require_native=require_native)
     steps = args.steps or (4 if stub else 20)
-    _validate_strips_flags(args, stub=stub)
     image_h = args.height or 512
     image_w = args.width or 512
+    max_vram_mb, memory_mode = _resolve_sd15_memory_plan(args)
     exact_plan = None
     try:
         exact_plan = _resolve_sd15_exact_plan(
             args,
             image_h=image_h,
             image_w=image_w,
-            use_strips=use_strips,
         )
     except VBudgetExceeded as exc:
         raise RuntimeError(f"cli: {exc}") from exc
@@ -420,7 +388,6 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool, Pipeline
         latent_h=image_h // 8,
         latent_w=image_w // 8,
         num_steps=steps,
-        use_strips=use_strips,
         max_vram_mb=max_vram_mb,
         page_activations=exact_plan.page_activations if exact_plan else False,
         exact_vram_plan=exact_plan,
@@ -486,9 +453,6 @@ def run_generate(args: argparse.Namespace) -> int:
         hwc = (chw.permute(1, 2, 0).numpy() * 255.0).astype("uint8")
         Image.fromarray(hwc).save(png_path)
         print(f"generate: wrote {png_path}")
-        if args.model == "sd15" and (args.strips or args.memory_mode == "approx-low-vram"):
-            budget = f", max_vram_mb={args.max_vram_mb}" if args.max_vram_mb else ""
-            print(f"generate: sd15 strips mode{budget}", file=sys.stderr)
         _print_run_stats(stats)
     print(f"generate: wrote {tensor_path}")
     return 0

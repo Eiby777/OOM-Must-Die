@@ -52,7 +52,6 @@ class TextToImageConfig:
     tile_size: int = 128
     num_steps: int = 4
     guidance_scale: float = 7.5
-    use_strips: bool = False
     max_vram_mb: int | None = None
     page_activations: bool = False
     exact_vram_plan: ExactVRAMPlan | None = None
@@ -203,7 +202,6 @@ class TextToImagePipeline:
             seed=seed,
             num_steps=self.config.num_steps,
             guidance_scale=self.config.guidance_scale,
-            use_strips=self.config.use_strips,
             max_vram_mb=self.config.max_vram_mb,
             page_activations=self.config.page_activations,
             exact_vram_plan=self.config.exact_vram_plan,

@@ -135,7 +135,7 @@ def test_cli_parser_accepts_ad11_flags() -> None:
     assert args.reference == Path("references/sd15_vast_24gb")
 
 
-def test_cli_parser_accepts_strips_flags() -> None:
+def test_cli_parser_accepts_max_vram_mb() -> None:
     parser = build_parser()
     args = parser.parse_args(
         [
@@ -148,12 +148,10 @@ def test_cli_parser_accepts_strips_flags() -> None:
             "7",
             "--reference",
             "out/bundle",
-            "--strips",
             "--max-vram-mb",
             "2048",
         ],
     )
-    assert args.strips is True
     assert args.max_vram_mb == 2048
 
 
