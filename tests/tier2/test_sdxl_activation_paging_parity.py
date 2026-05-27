@@ -29,7 +29,7 @@ def native(checkpoint_dir) -> SDXLNative:
 
 
 def test_sdxl_unet_step_paging_off_vs_on_byte_identical(native: SDXLNative) -> None:
-    """Activation paging must preserve noise_pred vs unpaged path on same GPU."""
+    """D1: Activation paging must produce bit-identical noise_pred to non-paged path on same GPU."""
     paths = resolve_checkpoint_paths(native.checkpoint_path)
     cond, uncond, pooled, pooled_uncond = native.encode_prompt("sdxl paging parity probe")
     latents = native._init_latents(42)

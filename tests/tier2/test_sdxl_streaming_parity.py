@@ -33,10 +33,10 @@ def native(checkpoint_dir):
 
 
 def test_streaming_unet_step_matches_monolith_unet(native) -> None:
-    """Regression gate: SDXL block streaming output must match full monolith UNet forward."""
+    """D2: Streaming UNet step (block-by-block) must produce identical output to monolith SDXLUNet on same GPU."""
     paths = resolve_checkpoint_paths(native.checkpoint_path)
 
-    # Load monolith UNet
+    # Load full monolith UNet for reference
     monolith = SDXLUNet()
     with open_component_reader(paths.unet) as reader:
         state = load_state_dict(reader, device=torch.device("cpu"))
@@ -57,7 +57,7 @@ def test_streaming_unet_step_matches_monolith_unet(native) -> None:
         dtype=torch.float16,
     ).expand(context.shape[0], -1)
 
-    # Monolith forward
+    # Monolith reference
     with torch.inference_mode():
         monolith_pred = monolith(
             latent_input,
@@ -67,7 +67,7 @@ def test_streaming_unet_step_matches_monolith_unet(native) -> None:
             time_ids=time_ids,
         )
 
-    # Streaming runner (native forward = block-by-block execution)
+    # Streaming version (the one we actually use in exact-low-vram path)
     runner = SDXLStreamingRunner(
         native.adapter,
         paths.derived_unet,
