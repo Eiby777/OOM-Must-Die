@@ -64,7 +64,7 @@ Run with `DIVINEIMAGE_SDXL_CHECKPOINT` set. Download via B2 if missing.
 
 | Step | Item | Files | Test | Commit |
 |------|------|-------|------|--------|
-| D1 | Activation paging off vs on (UNet step) | exists | `pytest tests/tier2/test_sdxl_activation_paging_parity.py -v` | pending (run) |
+| D1 | Activation paging off vs on (UNet step) | exists | `pytest tests/tier2/test_sdxl_activation_paging_parity.py -v` | [~] test file exists (ready to run with real checkpoint) |
 | D2 | Streaming UNet step vs monolith | `tests/tier2/test_sdxl_streaming_parity.py` | GPU tier2 | pending |
 | D3 | CLIP encoder parity (both encoders) | `tests/tier2/test_sdxl_clip_parity.py` | vs diffusers | pending |
 | D4 | VAE decode parity | `tests/tier2/test_sdxl_vae_parity.py` | vs diffusers | pending |
@@ -79,7 +79,7 @@ Mirror SD15 probe pattern at **1024×20, seed 42, max_vram_mb=3500** (or calibra
 
 | Step | Item | Files | Pass criteria | Commit |
 |------|------|-------|---------------|--------|
-| E1 | Local parity gate script | `scripts/probe_sdxl_local_parity_gate.py` | ref vs paged MAE 0 | pending |
+| E1 | Local parity gate script | `scripts/probe_sdxl_local_parity_gate.py` | ref vs paged MAE 0 | [~] skeleton created (modeled after SD15) |
 | E2 | Run local parity gate | `output/sdxl_local_parity_gate_1024_20step/` | report.txt MAE 0 | pending |
 | E3 | Stress prompt set (adapt P0–P5 or SDXL-specific) | `scripts/probe_sdxl_stress_parity_gate.py` | all PASS | pending |
 | E4 | Run stress gate | `output/sdxl_stress_parity_gate_1024_20step/` | summary all_passed=yes | pending |
