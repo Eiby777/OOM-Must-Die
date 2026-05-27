@@ -248,20 +248,36 @@ def _run_sdxl_native(
     config: TextToImageConfig,
     device: torch.device,
     exact_vram_plan: ExactVRAMPlan | None = None,
-) -> torch.Tensor:
+) -> tuple[torch.Tensor, PipelineRunStats | None]:
     native_config = SDXLNativeConfig(
         num_steps=config.num_steps,
         height=config.image_h,
         width=config.image_w,
     )
     native = SDXLNative(device, SDXLAdapter(), config=native_config)
+
+    # Reset CUDA memory stats for accurate reporting
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats(device)
+
     image, _, _ = native.generate(
         prompt=prompt,
         seed=seed,
         num_steps=config.num_steps,
         exact_vram_plan=exact_vram_plan,
     )
-    return image.unsqueeze(0)
+
+    stats = None
+    if torch.cuda.is_available():
+        peak_allocated = torch.cuda.max_memory_allocated(device) / (1024 * 1024)
+        peak_reserved = torch.cuda.max_memory_reserved(device) / (1024 * 1024)
+        stats = PipelineRunStats(
+            peak_allocated_mb=peak_allocated,
+            peak_reserved_mb=peak_reserved,
+            exact_vram_plan=exact_vram_plan,
+        )
+
+    return image.unsqueeze(0), stats
 
 
 def _require_native(args: argparse.Namespace) -> bool:
@@ -357,13 +373,14 @@ def run_pipeline(args: argparse.Namespace) -> tuple[torch.Tensor, bool, Pipeline
         if not stub:
             if not torch.cuda.is_available():
                 raise RuntimeError("cli: sdxl native inference requires CUDA")
-            return _run_sdxl_native(
+            image, stats = _run_sdxl_native(
                 prompt=args.prompt,
                 seed=args.seed,
                 config=config,
                 device=device,
                 exact_vram_plan=exact_plan,
-            ), False, None
+            )
+            return image, False, stats
         pipeline = TextToImagePipeline(
             adapter,
             config=config,

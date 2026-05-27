@@ -53,7 +53,7 @@ DIVINEIMAGE_SDXL_CHECKPOINT=<path-to-diffusers-dir>
 | C2 | Native accepts `ExactVRAMPlan` | `sdxl/native.py` | import smoke | [x] c77f65a |
 | C3 | Skip activation paging | `sdxl/block_executor.py`, `sdxl/streaming.py` | `pytest tests/tier2/test_sdxl_activation_paging_parity.py` | [x] 064ab01 |
 | C4 | Attention query-chunk in denoise | `sdxl/native.py` (wrap loop with `attention_query_chunk_size`) | `test_sdxl_denoise_with_attention_chunk_from_plan` | [x] (this commit) |
-| C5 | CLI `--memory-mode exact-low-vram --max-vram-mb` for sdxl | `cli.py`, `_resolve_sdxl_exact_plan` | `pytest tests/tier2/test_cli_generate_verify.py` | in progress (native path wired) |
+| C5 | CLI `--memory-mode exact-low-vram --max-vram-mb` for sdxl | `cli.py`, `_resolve_sdxl_exact_plan` | `test_sdxl_exact_low_vram_*` in test_cli_generate_verify.py | in progress (native + basic CLI tests passing) |
 | C6 | CLI peak VRAM + plan reporting for sdxl | `cli.py`, `_run_sdxl_native` | manual generate stderr | pending |
 
 ---

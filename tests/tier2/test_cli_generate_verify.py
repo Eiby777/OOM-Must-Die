@@ -153,6 +153,51 @@ def test_exact_low_vram_rejects_impossible_budget(tmp_path: Path) -> None:
         )
 
 
+def test_sdxl_exact_low_vram_accepts_max_vram_mb_stub(tmp_path: Path) -> None:
+    """C5: SDXL should accept --memory-mode exact-low-vram --max-vram-mb in stub mode."""
+    bundle = tmp_path / "out"
+    code = _run_cli(
+        [
+            "generate",
+            "--model",
+            "sdxl",
+            "--prompt",
+            "sdxl-cli-test",
+            "--seed",
+            "42",
+            "--reference",
+            str(bundle),
+            "--memory-mode",
+            "exact-low-vram",
+            "--max-vram-mb",
+            "6000",
+        ],
+    )
+    assert code == 0
+    assert (bundle / "final_image.f16").is_file()
+
+
+def test_sdxl_exact_low_vram_without_budget_works_stub(tmp_path: Path) -> None:
+    """C5: SDXL exact-low-vram without --max-vram-mb should not crash (planner decides)."""
+    bundle = tmp_path / "out"
+    code = _run_cli(
+        [
+            "generate",
+            "--model",
+            "sdxl",
+            "--prompt",
+            "sdxl-cli-test",
+            "--seed",
+            "42",
+            "--reference",
+            str(bundle),
+            "--memory-mode",
+            "exact-low-vram",
+        ],
+    )
+    assert code == 0
+
+
 def test_prod_mode_rejects_explicit_stub(tmp_path: Path) -> None:
     bundle = tmp_path / "out"
     with pytest.raises(RuntimeError, match="--mode=prod"):
