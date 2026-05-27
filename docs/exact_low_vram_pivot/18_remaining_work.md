@@ -41,7 +41,7 @@ float probe parity (reference.f16 vs paged.f16)
 512 x 512 x 20 steps paging parity validated (MAE 0)
 M6 stress prompts P0-P5 at 1024 x 20 — all PASS (MAE 0, paging forced)
 scripts/probe_sd15_stress_parity_gate.py — committed (a6d79a0)
-SDXL work started (last allowed separate implementation)
+SDXL: C4-C6 completed (chunking + full CLI exact-low-vram support + reporting). Entering parity gates phase (D/E).
 ```
 
 **Strategic note (2026-05-26):**  

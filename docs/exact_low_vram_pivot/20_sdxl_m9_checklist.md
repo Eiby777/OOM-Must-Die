@@ -53,8 +53,8 @@ DIVINEIMAGE_SDXL_CHECKPOINT=<path-to-diffusers-dir>
 | C2 | Native accepts `ExactVRAMPlan` | `sdxl/native.py` | import smoke | [x] c77f65a |
 | C3 | Skip activation paging | `sdxl/block_executor.py`, `sdxl/streaming.py` | `pytest tests/tier2/test_sdxl_activation_paging_parity.py` | [x] 064ab01 |
 | C4 | Attention query-chunk in denoise | `sdxl/native.py` (wrap loop with `attention_query_chunk_size`) | `test_sdxl_denoise_with_attention_chunk_from_plan` | [x] (this commit) |
-| C5 | CLI `--memory-mode exact-low-vram --max-vram-mb` for sdxl | `cli.py`, `_resolve_sdxl_exact_plan` | `test_sdxl_exact_low_vram_*` + plan resolver test | [x] (native path + reporting + tests complete) |
-| C6 | CLI peak VRAM + plan reporting for sdxl | `cli.py`, `_run_sdxl_native` | manual generate stderr | pending |
+| C5 | CLI `--memory-mode exact-low-vram --max-vram-mb` for sdxl | `cli.py`, `_resolve_sdxl_exact_plan` | `test_sdxl_exact_low_vram_*` + plan resolver test | [x] (full native + stub + reporting complete) |
+| C6 | CLI peak VRAM + plan reporting for sdxl | `cli.py`, `_run_sdxl_native` | manual generate stderr | [x] (stats returned from native path + _print_run_stats wired) |
 
 ---
 
@@ -152,6 +152,8 @@ uv run python scripts/probe_sdxl_local_parity_gate.py \
 
 ## Current next step
 
-**C4 and C5 completed** (full exact-low-vram + --max-vram-mb support for SDXL via CLI, including plan resolution, native execution, reporting, and tests).
+**C4, C5 and C6 completed** (exact-low-vram primitives + full CLI support + reporting for SDXL).
 
-Next major items: D/E parity gates on real SDXL checkpoint (activation paging parity, streaming parity, E2E, stress gates at 1024).
+Now entering **D/E section**: Parity gates on real SDXL checkpoint.
+
+Starting with local parity gate script + basic D1/D2 test execution.
