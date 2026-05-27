@@ -81,7 +81,7 @@ Mirror SD15 probe pattern at **1024×20, seed 42, max_vram_mb=3500** (or calibra
 |------|------|-------|---------------|--------|
 | E1 | Local parity gate script | `scripts/probe_sdxl_local_parity_gate.py` | ref vs paged MAE 0 | [~] functional skeleton + smart defaults (4 steps for dev, easy --steps 20 for serious gates) |
 | E2 | Run local parity gate | `output/sdxl_local_parity_gate_1024_20step/` | report.txt MAE 0 | pending |
-| E3 | Stress prompt set (adapt P0–P5 or SDXL-specific) | `scripts/probe_sdxl_stress_parity_gate.py` | all PASS | pending |
+| E3 | Stress prompt set (adapt P0–P5 or SDXL-specific) | `scripts/probe_sdxl_stress_parity_gate.py` | all PASS | [~] skeleton created (development-friendly defaults) |
 | E4 | Run stress gate | `output/sdxl_stress_parity_gate_1024_20step/` | summary all_passed=yes | pending |
 | E5 | Calibrate `HEAVIEST_BLOCK_MB` from probe peaks | `sdxl/exact_vram_planner.py` | planner tests still pass | pending |
 
