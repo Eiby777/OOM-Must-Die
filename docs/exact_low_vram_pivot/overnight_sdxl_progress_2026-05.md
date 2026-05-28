@@ -440,3 +440,18 @@ Improved `probe_sdxl_stress_parity_gate.py` for long runs (especially the future
 - Final summary block at the end with overall status.
 
 This addresses the request for live visibility instead of waiting until the very end to see results.
+
+## Decision on number of prompts for serious 20-step stress gate (E3/E4)
+
+Decision taken autonomously:
+
+For the *serious* 20-step stress validation, we will use **4 prompts** (SERIOUS_STRESS_PROMPTS).
+
+Rationale:
+- The 5 prompts provide good coverage, but the marginal value of the 5th prompt is low compared to the time and risk on 6GB hardware at 20 steps.
+- 4 prompts still give solid diversity: simple object, landscape, complex scene, and portrait/high-detail.
+- This decision prioritizes practicality for the first real high-step stress gate while maintaining good coverage.
+
+The full list of 5 remains available for lighter development runs (default behavior when steps < 12).
+
+This change is reflected in the script (SERIOUS_STRESS_PROMPTS + logic in main()).

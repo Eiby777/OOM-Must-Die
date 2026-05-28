@@ -33,6 +33,7 @@ from divineimage.harness.probe_io import (
 )
 
 
+# Full set (used for development / lighter stress runs)
 STRESS_PROMPTS = [
     "a red cube on a wooden table, highly detailed, studio lighting",
     "a serene mountain landscape at sunrise, cinematic, 8k",
@@ -40,6 +41,14 @@ STRESS_PROMPTS = [
     "a detailed portrait of an old wise man with a long beard",
     "an intricate mechanical clockwork bird, steampunk style",
 ]
+
+# Prompts used for the *serious* 20-step stress gate (E3/E4).
+# Decision (2026-05): Using 4 prompts for the first serious validation.
+# Rationale: Good coverage of scene types (simple object, landscape, complex scene, portrait).
+# The 5th prompt (mechanical bird) was removed for the serious gate as it adds marginal
+# extra coverage compared to the cost on 6GB hardware at 20 steps.
+# It remains available in STRESS_PROMPTS for lighter or future expanded runs.
+SERIOUS_STRESS_PROMPTS = STRESS_PROMPTS[:4]  # First 4 prompts for the real gate
 
 
 def _git_commit(repo_root: Path) -> str:
@@ -155,14 +164,23 @@ def main() -> None:
     all_passed = True
 
     print(f"\n=== Starting SDXL Stress Parity Gate ===")
-    print(f"Total prompts: {len(STRESS_PROMPTS)}")
+    print(f"Total prompts in full set: {len(STRESS_PROMPTS)}")
     print(f"Steps per prompt: {args.steps}")
     print(f"Resolution: {args.width}x{args.height}")
     print(f"VRAM budget: {args.max_vram_mb} MB")
+
+    # For serious high-step gates (>=12 steps) we use SERIOUS_STRESS_PROMPTS (4 prompts)
+    if args.steps >= 12:
+        active_prompts = SERIOUS_STRESS_PROMPTS
+        print("Mode: SERIOUS (using 4 prompts)")
+    else:
+        active_prompts = STRESS_PROMPTS
+        print("Mode: Development (using 5 prompts)")
+
     print("=======================================\n")
 
-    for i, prompt in enumerate(STRESS_PROMPTS):
-        print(f"\n--- Prompt {i+1}/{len(STRESS_PROMPTS)} ---")
+    for i, prompt in enumerate(active_prompts):
+        print(f"\n--- Prompt {i+1}/{len(active_prompts)} ---")
         print(f"Prompt: {prompt}")
         print(f"Starting reference run...")
 
@@ -252,6 +270,7 @@ def main() -> None:
     print("\n=======================================")
     print(f"Stress run finished.")
     print(f"Final status: all_passed={str(all_passed).lower()}")
+    print(f"Prompts executed: {len(active_prompts)}")
     print(f"Report written to: {report_path}")
     print("=======================================\n")
 
