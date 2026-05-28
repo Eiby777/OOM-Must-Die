@@ -501,3 +501,18 @@ Extracted real peak VRAM from the successful 20-step single-prompt run:
 - Paged (with paging forced): ~4905 MB allocated
 
 This data will be used later to calibrate HEAVIEST_BLOCK_MB in the ExactVRAMPlanner once the serious stress run is complete.
+
+## Incident during 2-step smoke (E3/E4 serious gate prep) - 2026-05-28
+
+The 2-step smoke stress process became a runaway memory hog (consumed >17GB RSS) and had to be killed manually.
+
+This highlights that the current stress script still has significant memory management issues when running multiple prompts sequentially, even at only 2 steps.
+
+Action taken:
+- Process killed.
+- VRAM cleaned.
+- The smoke did not complete.
+
+Because of this, we will **not** proceed to the 20-step serious stress until the script is made more robust for long/multi-prompt runs.
+
+Next: Diagnose and fix memory leaks / accumulation in the stress script (especially around SDXLNative lifecycle between prompts).
