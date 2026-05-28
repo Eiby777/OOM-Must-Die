@@ -68,7 +68,7 @@ Run with `DIVINEIMAGE_SDXL_CHECKPOINT` set. Download via B2 if missing.
 | D2 | Streaming UNet step vs monolith | `tests/tier2/test_sdxl_streaming_parity.py` | GPU tier2 | [x] passed locally 2026-05-28 (512 gate on RTX 3060; pending commit) |
 | D3 | CLIP encoder parity (both encoders) | `tests/tier2/test_sdxl_clip_parity.py` | vs diffusers | [x] passed locally 2026-05-28 (causal CLIP attention + OpenCLIP GELU; pending commit) |
 | D4 | VAE decode parity | `tests/tier2/test_sdxl_vae_parity.py` | vs diffusers | [x] passed locally 2026-05-28 (post_quant_conv + force_upcast decode; peak 1483 MB at 512 latent; pending commit) |
-| D5 | E2E diffusers reference (optional MAE) | `tests/tier2/test_sdxl_e2e_diffusers.py` | smoke 1–2 steps | pending |
+| D5 | E2E diffusers reference (optional MAE) | `tests/tier2/test_sdxl_e2e_diffusers.py` | smoke 1–2 steps | [~] **Deprioritized**. Scaffold exists with aligned scheduler + memory-plan variant. Full execution blocked on 6GB by diffusers pipeline OOM. Decision: move focus to E gates (real same-GPU lossless contract). See progress log. |
 | D6 | Native self-reference 20-step | existing test | `pytest tests/tier2/test_self_reference_sdxl.py -v` | pending (run) |
 
 ---
