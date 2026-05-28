@@ -516,3 +516,13 @@ Action taken:
 Because of this, we will **not** proceed to the 20-step serious stress until the script is made more robust for long/multi-prompt runs.
 
 Next: Diagnose and fix memory leaks / accumulation in the stress script (especially around SDXLNative lifecycle between prompts).
+
+## Stress script memory hardening (after smoke crash)
+
+Added explicit teardown at the end of _run_one():
+- native.evict_inactive_modules()
+- del native
+- gc.collect()
+- torch.cuda.empty_cache()
+
+This should significantly reduce memory accumulation across many prompts in long runs (critical for the future 20-step serious stress with 4+ prompts).

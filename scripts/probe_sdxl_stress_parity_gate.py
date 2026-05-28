@@ -106,6 +106,15 @@ def _run_one(
         height=height, width=width
     )
 
+    # Explicit teardown to reduce memory accumulation across many prompts
+    try:
+        native.evict_inactive_modules()
+    except:
+        pass
+    del native
+    gc.collect()
+    torch.cuda.empty_cache()
+
     return peak_alloc, peak_res
 
 
