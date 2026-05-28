@@ -526,3 +526,28 @@ Added explicit teardown at the end of _run_one():
 - torch.cuda.empty_cache()
 
 This should significantly reduce memory accumulation across many prompts in long runs (critical for the future 20-step serious stress with 4+ prompts).
+
+## Testing the memory fix (post-incident)
+
+Launched a small validation run with the patched stress script (explicit native teardown + evict + gc + empty_cache):
+- 2 steps, 1024x1024
+- Output: output/e3_fix_validation_2step/
+- Log: output/e3_fix_validation.log
+
+Goal: Confirm that the script no longer leaks massively when running multiple prompts.
+
+## Fix Validation Result (2 steps, 5 prompts) - 2026-05-28
+
+**Run:** output/e3_fix_validation_2step/
+
+**Result: Excellent**
+
+- All 5 prompts completed successfully.
+- Every prompt returned **image_mae=0.00000000** and **latent_mae=0.00000000** → all `pass=true`.
+- Memory stayed perfectly stable across all prompts (Reference always ~4998.7 MB, Paged ~4905.1 MB).
+- `all_passed=true`
+- No runaway memory behavior observed.
+
+**Conclusion:** The explicit teardown fix in `_run_one()` (del native + evict + gc + empty_cache) resolved the severe memory leak that killed the previous smoke run.
+
+This gives us enough confidence to proceed to the serious 20-step stress validation with the 4 chosen prompts.
