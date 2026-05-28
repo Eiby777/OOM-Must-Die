@@ -564,3 +564,21 @@ After the memory fix was validated with a clean 2-step run (5 prompts, all MAE 0
 This is the main remaining piece to significantly advance the E section.
 
 Expected duration: several hours.
+
+## Major Milestone: Serious 20-step E3/E4 Stress Validation Completed - 2026-05-28
+
+**Run:** output/e3_stress_1024_20step_serious/
+
+**Result: Excellent - all_passed=true**
+
+- 4 prompts executed at full target (20 steps, 1024x1024, paging forced on paged side).
+- Every prompt returned **image_mae=0.00000000** and **latent_mae=0.00000000**.
+- All individual `pass=true`.
+- Memory remained very stable and predictable across the entire long run.
+- `all_passed=true`
+
+This is one of the strongest validations so far for the SDXL memory techniques at the intended operating point.
+
+This effectively closes E3/E4 for practical purposes (serious gate with multiple prompts at 20 steps).
+
+Next: Focus shifts to E5 (calibration of HEAVIEST_BLOCK_MB using real peak data from all the 20-step runs we now have).
