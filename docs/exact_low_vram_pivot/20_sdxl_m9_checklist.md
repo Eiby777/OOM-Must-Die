@@ -98,7 +98,7 @@ Mirror SD15 probe pattern at **1024×20, seed 42, max_vram_mb=3500** (or calibra
 
 | Step | Item | Notes | Commit |
 |------|------|-------|--------|
-| F1 | Scheduler audit | SDXL uses native DDIM; exact path should match diffusers or document delta | pending |
+| F1 | Scheduler audit | SDXL uses native DDIM; exact path should match diffusers or document delta | [~] Initial notes written. Internal consistency proven via E gates (both sides use native scheduler). Deeper diffusers alignment left as future work. |
 | F2 | CFG batch=2 vs sequential | SDXL already batch=2; add parity test if needed | pending |
 | F3 | VAE peak at 1024 | Measure decode peak; exact tiled VAE if OOM | pending |
 

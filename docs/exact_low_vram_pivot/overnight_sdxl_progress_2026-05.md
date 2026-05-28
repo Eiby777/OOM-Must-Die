@@ -645,3 +645,14 @@ Assessment:
 - If we wanted to push more aggressive budgets on 6-8GB cards in the future, we could consider a modest reduction after collecting more per-block heaviest measurements.
 
 For M9 closure, the current value is acceptable and data-backed as "conservative but safe".
+
+## Start of F Section (post E closure)
+
+After the strong E gates results, began light work on F1 (Scheduler audit).
+
+Created initial notes in `docs/sdxl_scheduler_audit_notes.md`:
+- Native scheduler shows excellent internal consistency (proven by E2/E3/E4 runs where reference and paged paths matched perfectly).
+- No immediate need to change it for the M9 "lossless via memory techniques" claim.
+- Deeper alignment with diffusers scheduler left for later if higher external fidelity is desired.
+
+This is the natural next section after E.
