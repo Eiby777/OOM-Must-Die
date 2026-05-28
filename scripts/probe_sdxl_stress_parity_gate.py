@@ -25,7 +25,9 @@ from divineimage.models.sdxl.native import SDXLNative, SDXLNativeConfig
 from divineimage.harness.probe_io import (
     REPORT_TXT,
     SavedBundle,
+    load_f16,
     make_report_header,
+    parity_metrics,
     save_image_bundle,
     write_report_txt,
 )
@@ -192,8 +194,27 @@ def main() -> None:
             lines.append(f"P{i}: ref_alloc={ref_alloc:.1f}MB paged_alloc={paged_alloc:.1f}MB")
             lines.append(f"P{i}: ref_res={ref_res:.1f}MB paged_res={paged_res:.1f}MB")
 
-            # TODO: actual tensor comparison + MAE would go here (using probe_io helpers)
-            # For now we just record memory behavior.
+            # Actual numerical parity check per prompt
+            try:
+                ref_img = load_f16(output_dir / f"ref_p{i}.f16", (3, args.height, args.width))
+                paged_img = load_f16(output_dir / f"paged_p{i}.f16", (3, args.height, args.width))
+                ref_lat = load_f16(output_dir / f"ref_p{i}_latent.f16", (4, args.height//8, args.width//8))
+                paged_lat = load_f16(output_dir / f"paged_p{i}_latent.f16", (4, args.height//8, args.width//8))
+
+                img_metrics = parity_metrics(ref_img, paged_img)
+                lat_metrics = parity_metrics(ref_lat, paged_lat)
+
+                lines.append(f"P{i}: image_mae={img_metrics['mae']:.8f} max_diff={img_metrics['max_diff']:.8f}")
+                lines.append(f"P{i}: latent_mae={lat_metrics['mae']:.8f} max_diff={lat_metrics['max_diff']:.8f}")
+
+                prompt_pass = (img_metrics['mae'] < 0.01) and (lat_metrics['mae'] < 0.01)
+                if not prompt_pass:
+                    all_passed = False
+                lines.append(f"P{i}: pass={str(prompt_pass).lower()}")
+
+            except Exception as e:
+                lines.append(f"P{i}: comparison_error={str(e)[:80]}")
+                all_passed = False
 
         except Exception as e:
             print(f"  [ERROR] Prompt {i} failed: {e}")

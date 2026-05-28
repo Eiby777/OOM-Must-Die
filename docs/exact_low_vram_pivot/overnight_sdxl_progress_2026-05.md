@@ -417,3 +417,12 @@ Made two concrete improvements to `scripts/probe_sdxl_stress_parity_gate.py` so 
 - Added stronger gc + synchronize + empty_cache between prompts (not just between ref/paged of the same prompt).
 
 These changes address the fact that the current 8-step run only completed up to p3/p4 and didn't finish cleanly.
+
+## E3 script now performs real per-prompt parity comparison
+
+Implemented actual numerical comparison inside the stress loop:
+- After running ref + paged for each prompt, it now loads the saved .f16 files and computes MAE / max_diff for both image and latent using the existing harness helpers (`load_f16` + `parity_metrics`).
+- It records per-prompt pass/fail using the same 0.01 MAE threshold used in E1.
+- This makes future stress runs (including the real 20-step version) actually validate the lossless claim across multiple prompts.
+
+The current 8-step run was already completed before this change, so its report only has memory data. The next stress run will produce full parity results.
