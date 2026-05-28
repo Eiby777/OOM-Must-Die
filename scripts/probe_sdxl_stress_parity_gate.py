@@ -107,6 +107,7 @@ def _run_one(
     )
 
     # Explicit teardown to reduce memory accumulation across many prompts
+    # (Added after 2026-05-28 incident where multi-prompt runs leaked heavily)
     try:
         native.evict_inactive_modules()
     except:
