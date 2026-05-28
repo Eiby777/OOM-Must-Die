@@ -132,6 +132,12 @@ class SDXLNative:
         model.eval()
         return model.half()
 
+    def _ensure_text_encoders_on_device(self) -> None:
+        if next(self._text_encoder.parameters()).device != self.device:
+            self._text_encoder.to(device=self.device, dtype=torch.float16)
+        if next(self._text_encoder_2.parameters()).device != self.device:
+            self._text_encoder_2.to(device=self.device, dtype=torch.float16)
+
     def _tokenize(self, prompt: str, tokenizer: CLIPTokenizer) -> torch.Tensor:
         tokens = tokenizer(
             prompt,
@@ -143,6 +149,7 @@ class SDXLNative:
         return tokens.input_ids.to(self.device)
 
     def _encode(self, prompt: str) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        self._ensure_text_encoders_on_device()
         ids1 = self._tokenize(prompt, self._tokenizer)
         ids2 = self._tokenize(prompt, self._tokenizer_2)
         with torch.inference_mode():
@@ -165,6 +172,21 @@ class SDXLNative:
         gc.collect()
         torch.cuda.empty_cache()
         return next(self._text_encoder.parameters()).device.type == "cpu"
+
+    def evict_vae(self) -> bool:
+        self._vae.to("cpu")
+        gc.collect()
+        torch.cuda.empty_cache()
+        return next(self._vae.parameters()).device.type == "cpu"
+
+    def evict_inactive_modules(self) -> bool:
+        text_evicted = self.evict_text_encoders()
+        vae_evicted = self.evict_vae()
+        return text_evicted and vae_evicted
+
+    def _ensure_vae_on_device(self) -> None:
+        if next(self._vae.parameters()).device != self.device:
+            self._vae.to(device=self.device, dtype=torch.float16)
 
     def _init_latents(self, seed: int) -> torch.Tensor:
         generator = torch.Generator(device=self.device).manual_seed(seed)
@@ -191,6 +213,7 @@ class SDXLNative:
         steps = num_steps if num_steps is not None else self.config.num_steps
         scale = guidance_scale if guidance_scale is not None else self.config.guidance_scale
         self._scheduler.set_timesteps(steps, self.device)
+        self.evict_inactive_modules()
         time_ids = _time_ids(
             self.config.height,
             self.config.width,
@@ -239,7 +262,8 @@ class SDXLNative:
         return current.squeeze(0)
 
     def decode(self, latent: torch.Tensor) -> torch.Tensor:
-        return decode_latent(self._vae, latent)
+        self._ensure_vae_on_device()
+        return decode_latent(self._vae, latent.to(device=self.device, dtype=torch.float16))
 
     def generate(
         self,
@@ -252,7 +276,7 @@ class SDXLNative:
     ) -> tuple[torch.Tensor, torch.Tensor, bool]:
         """Return (image CHW float16 on CPU, latent CHW f16, text_encoders_evicted)."""
         cond, uncond, pooled, pooled_uncond = self.encode_prompt(prompt)
-        evicted = self.evict_text_encoders()
+        evicted = self.evict_inactive_modules()
         latents = self._init_latents(seed)
         latent = self.denoise(
             latents,

@@ -15,7 +15,9 @@ from divineimage.models.sdxl.unet import TextTimeEmbedding
 from divineimage.models.sdxl.unet_blocks import (
     CrossAttnDownBlock2D,
     CrossAttnUpBlock2D,
+    DownBlock2D,
     UNetMidBlock2DCrossAttn,
+    UpBlock2D,
 )
 from divineimage.models.sdxl.weights import load_state_from_bytes
 
@@ -24,6 +26,12 @@ if TYPE_CHECKING:
     from divineimage.engine.tier_transport import TierTransport
 
 _RESIDENT_BLOCK_ID = "__resident__"
+_CONTEXT_DIM = 2048
+_TEMB_CHANNELS = 1280
+_LAYERS_PER_BLOCK = 2
+_TRANSFORMER_LAYERS_DOWN = (2, 10)  # down.1, down.2 (cross-attn blocks)
+_TRANSFORMER_LAYERS_UP = (10, 2)  # up.0, up.1 (cross-attn blocks)
+_MID_TRANSFORMER_LAYERS = 10
 DownBlockResSample = torch.Tensor | PagedActivationHandle
 
 
@@ -68,30 +76,60 @@ def create_block_module(block_id: str) -> nn.Module:
     if block_id == "unet.conv_in":
         return nn.Conv2d(4, 320, 3, padding=1)
     if block_id == "unet.down.0":
-        return CrossAttnDownBlock2D(
-            320, 320, 1280, num_layers=2, context_dim=2048, add_downsample=True
+        return DownBlock2D(
+            320, 320, _TEMB_CHANNELS, num_layers=_LAYERS_PER_BLOCK, add_downsample=True
         )
     if block_id == "unet.down.1":
         return CrossAttnDownBlock2D(
-            320, 640, 1280, num_layers=2, context_dim=2048, add_downsample=True
+            320,
+            640,
+            _TEMB_CHANNELS,
+            num_layers=_LAYERS_PER_BLOCK,
+            context_dim=_CONTEXT_DIM,
+            add_downsample=True,
+            transformer_layers=_TRANSFORMER_LAYERS_DOWN[0],
         )
     if block_id == "unet.down.2":
         return CrossAttnDownBlock2D(
-            640, 1280, 1280, num_layers=2, context_dim=2048, add_downsample=False
+            640,
+            1280,
+            _TEMB_CHANNELS,
+            num_layers=_LAYERS_PER_BLOCK,
+            context_dim=_CONTEXT_DIM,
+            add_downsample=False,
+            transformer_layers=_TRANSFORMER_LAYERS_DOWN[1],
         )
     if block_id == "unet.mid":
-        return UNetMidBlock2DCrossAttn(1280, 1280, context_dim=2048)
+        return UNetMidBlock2DCrossAttn(
+            1280,
+            _TEMB_CHANNELS,
+            context_dim=_CONTEXT_DIM,
+            transformer_layers=_MID_TRANSFORMER_LAYERS,
+        )
     if block_id == "unet.up.0":
         return CrossAttnUpBlock2D(
-            1280, 1280, resnet_in_channels=(2560, 2560, 2560), context_dim=2048, add_upsample=True
+            1280,
+            _TEMB_CHANNELS,
+            resnet_in_channels=(2560, 2560, 1920),
+            context_dim=_CONTEXT_DIM,
+            add_upsample=True,
+            transformer_layers=_TRANSFORMER_LAYERS_UP[0],
         )
     if block_id == "unet.up.1":
         return CrossAttnUpBlock2D(
-            1280, 640, resnet_in_channels=(2560, 2560, 1920), context_dim=2048, add_upsample=True
+            640,
+            _TEMB_CHANNELS,
+            resnet_in_channels=(1920, 1280, 960),
+            context_dim=_CONTEXT_DIM,
+            add_upsample=True,
+            transformer_layers=_TRANSFORMER_LAYERS_UP[1],
         )
     if block_id == "unet.up.2":
-        return CrossAttnUpBlock2D(
-            640, 320, resnet_in_channels=(1920, 1280, 960), context_dim=2048, add_upsample=False
+        return UpBlock2D(
+            320,
+            _TEMB_CHANNELS,
+            resnet_in_channels=(960, 640, 640),
+            add_upsample=False,
         )
     if block_id == "unet.conv_out":
         return nn.ModuleDict(
@@ -117,7 +155,7 @@ def load_block_weights(
         payload,
         tensor_names,
         tensor_infos,
-        device=device,
+        device=torch.device("cpu"),
         key_prefix=key_prefix,
     )
     missing, unexpected = module.load_state_dict(state, strict=False)
@@ -149,9 +187,12 @@ def execute_block(
         return ctx
 
     if block_id.startswith("unet.down."):
-        assert isinstance(module, CrossAttnDownBlock2D)
         assert ctx.hidden_states is not None and ctx.temb is not None
-        hidden, res = module(ctx.hidden_states, ctx.temb, ctx.encoder_hidden_states)
+        if isinstance(module, CrossAttnDownBlock2D):
+            hidden, res = module(ctx.hidden_states, ctx.temb, ctx.encoder_hidden_states)
+        else:
+            assert isinstance(module, DownBlock2D)
+            hidden, res = module(ctx.hidden_states, ctx.temb)
         ctx.hidden_states = hidden
         ctx.down_block_res_samples = ctx.down_block_res_samples + res
         _page_inactive_down_res_samples(ctx)
@@ -165,7 +206,6 @@ def execute_block(
         return ctx
 
     if block_id.startswith("unet.up."):
-        assert isinstance(module, CrossAttnUpBlock2D)
         assert ctx.hidden_states is not None and ctx.temb is not None
         res_samples = ctx.down_block_res_samples[-len(module.resnets) :]
         ctx.down_block_res_samples = ctx.down_block_res_samples[: -len(module.resnets)]
@@ -176,7 +216,7 @@ def execute_block(
                 res_samples,
                 ctx,
             )
-        else:
+        elif isinstance(module, CrossAttnUpBlock2D):
             materialized = _materialize_res_samples(res_samples, ctx)
             ctx.hidden_states = module(
                 ctx.hidden_states,
@@ -184,6 +224,10 @@ def execute_block(
                 ctx.temb,
                 ctx.encoder_hidden_states,
             )
+        else:
+            assert isinstance(module, UpBlock2D)
+            materialized = _materialize_res_samples(res_samples, ctx)
+            ctx.hidden_states = module(ctx.hidden_states, materialized, ctx.temb)
         _page_inactive_down_res_samples(ctx)
         return ctx
 
@@ -250,20 +294,29 @@ def _materialize_res_samples(
 
 
 def _execute_up_block_incremental(
-    module: CrossAttnUpBlock2D,
+    module: CrossAttnUpBlock2D | UpBlock2D,
     hidden_states: torch.Tensor,
     res_samples: tuple[DownBlockResSample, ...],
     ctx: UNetExecutionContext,
 ) -> torch.Tensor:
     """Consume up-block skips one at a time so only one paged skip is live."""
     samples = res_samples
-    for resnet, attn in zip(module.resnets, module.attentions, strict=True):
-        res_hidden = _materialize_one_res_sample(samples[-1], ctx)
-        samples = samples[:-1]
-        hidden_states = torch.cat([hidden_states, res_hidden], dim=1)
-        hidden_states = resnet(hidden_states, ctx.temb)
-        hidden_states = attn(hidden_states, ctx.encoder_hidden_states)
-        del res_hidden
+    if isinstance(module, CrossAttnUpBlock2D):
+        for resnet, attn in zip(module.resnets, module.attentions, strict=True):
+            res_hidden = _materialize_one_res_sample(samples[-1], ctx)
+            samples = samples[:-1]
+            hidden_states = torch.cat([hidden_states, res_hidden], dim=1)
+            hidden_states = resnet(hidden_states, ctx.temb)
+            hidden_states = attn(hidden_states, ctx.encoder_hidden_states)
+            del res_hidden
+    else:
+        assert isinstance(module, UpBlock2D)
+        for resnet in module.resnets:
+            res_hidden = _materialize_one_res_sample(samples[-1], ctx)
+            samples = samples[:-1]
+            hidden_states = torch.cat([hidden_states, res_hidden], dim=1)
+            hidden_states = resnet(hidden_states, ctx.temb)
+            del res_hidden
     for upsampler in module.upsamplers:
         hidden_states = upsampler(hidden_states)
     return hidden_states

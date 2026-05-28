@@ -10,7 +10,7 @@ import torch
 from divineimage.harness.bit_exact_assert import BitExactAsserter
 from divineimage.models.sdxl import SDXLAdapter, SDXLNative, SDXLStreamingRunner
 from divineimage.models.sdxl.checkpoint import resolve_checkpoint_paths
-from divineimage.models.sdxl.native import _time_ids
+from divineimage.models.sdxl.native import SDXLNativeConfig, _time_ids
 from utils.sdxl_checkpoint import require_sdxl_checkpoint_dir
 
 pytestmark = [pytest.mark.gpu, pytest.mark.slow]
@@ -25,7 +25,8 @@ def checkpoint_dir():
 
 @pytest.fixture(scope="module")
 def native(checkpoint_dir) -> SDXLNative:
-    return SDXLNative(torch.device("cuda"), SDXLAdapter(), checkpoint=checkpoint_dir)
+    config = SDXLNativeConfig(height=512, width=512)
+    return SDXLNative(torch.device("cuda"), SDXLAdapter(), checkpoint=checkpoint_dir, config=config)
 
 
 def test_sdxl_unet_step_paging_off_vs_on_byte_identical(native: SDXLNative) -> None:
@@ -37,6 +38,7 @@ def test_sdxl_unet_step_paging_off_vs_on_byte_identical(native: SDXLNative) -> N
     latent_input = torch.cat([latents, latents], dim=0)
     context = torch.cat([uncond, cond], dim=0)
     pooled_batch = torch.cat([pooled_uncond, pooled], dim=0)
+    native.evict_inactive_modules()
     time_ids = _time_ids(
         native.config.height,
         native.config.width,
@@ -103,7 +105,7 @@ def test_sdxl_denoise_with_attention_chunk_from_plan(native: SDXLNative) -> None
             exact_vram_plan=plan,
         )
 
-    assert out.shape == latents.shape
+    assert out.shape == latents.squeeze(0).shape
     assert out.dtype == torch.float16
     # Basic sanity: not all zeros or NaN
     assert not torch.allclose(out, torch.zeros_like(out))

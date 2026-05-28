@@ -101,24 +101,51 @@ class Upsample2D(nn.Module):
 
 
 class Transformer2DModel(nn.Module):
-    def __init__(self, in_channels: int, heads: int, dim_head: int, context_dim: int) -> None:
+    def __init__(
+        self,
+        in_channels: int,
+        heads: int,
+        dim_head: int,
+        context_dim: int,
+        *,
+        num_layers: int = 1,
+        use_linear_projection: bool = True,
+    ) -> None:
         super().__init__()
         inner_dim = heads * dim_head
+        self.use_linear_projection = use_linear_projection
         self.norm = nn.GroupNorm(32, in_channels, eps=1e-5)
-        self.proj_in = nn.Conv2d(in_channels, inner_dim, 1)
+        if use_linear_projection:
+            self.proj_in = nn.Linear(in_channels, inner_dim)
+            self.proj_out = nn.Linear(inner_dim, in_channels)
+        else:
+            self.proj_in = nn.Conv2d(in_channels, inner_dim, 1)
+            self.proj_out = nn.Conv2d(inner_dim, in_channels, 1)
         self.transformer_blocks = nn.ModuleList(
-            [Transformer2DBlock(inner_dim, heads, dim_head, context_dim)],
+            [
+                Transformer2DBlock(inner_dim, heads, dim_head, context_dim)
+                for _ in range(num_layers)
+            ],
         )
-        self.proj_out = nn.Conv2d(inner_dim, in_channels, 1)
 
     def forward(self, hidden_states: torch.Tensor, context: torch.Tensor) -> torch.Tensor:
-        b, c, h, w = hidden_states.shape
+        b, _, h, w = hidden_states.shape
         residual = hidden_states
         hidden_states = self.norm(hidden_states)
-        hidden_states = self.proj_in(hidden_states)
-        hidden_states = hidden_states.permute(0, 2, 3, 1).reshape(b, h * w, -1)
+        if self.use_linear_projection:
+            inner_dim = hidden_states.shape[1]
+            hidden_states = hidden_states.permute(0, 2, 3, 1).reshape(b, h * w, inner_dim)
+            hidden_states = self.proj_in(hidden_states)
+        else:
+            hidden_states = self.proj_in(hidden_states)
+            inner_dim = hidden_states.shape[1]
+            hidden_states = hidden_states.permute(0, 2, 3, 1).reshape(b, h * w, inner_dim)
         for block in self.transformer_blocks:
             hidden_states = block(hidden_states, context)
-        hidden_states = hidden_states.reshape(b, h, w, -1).permute(0, 3, 1, 2)
-        hidden_states = self.proj_out(hidden_states)
+        if self.use_linear_projection:
+            hidden_states = self.proj_out(hidden_states)
+            hidden_states = hidden_states.reshape(b, h, w, inner_dim).permute(0, 3, 1, 2)
+        else:
+            hidden_states = hidden_states.reshape(b, h, w, inner_dim).permute(0, 3, 1, 2)
+            hidden_states = self.proj_out(hidden_states)
         return hidden_states + residual

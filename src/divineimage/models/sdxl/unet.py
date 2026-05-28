@@ -9,7 +9,9 @@ from divineimage.models.sdxl.resnet import TimestepEmbedding, get_timestep_embed
 from divineimage.models.sdxl.unet_blocks import (
     CrossAttnDownBlock2D,
     CrossAttnUpBlock2D,
+    DownBlock2D,
     UNetMidBlock2DCrossAttn,
+    UpBlock2D,
 )
 
 
@@ -54,12 +56,11 @@ class SDXLUNet(nn.Module):
         self.add_embedding = TextTimeEmbedding()
         self.down_blocks = nn.ModuleList(
             [
-                CrossAttnDownBlock2D(
+                DownBlock2D(
                     block_out_channels[0],
                     block_out_channels[0],
                     temb_channels,
                     num_layers=2,
-                    context_dim=context_dim,
                     add_downsample=True,
                 ),
                 CrossAttnDownBlock2D(
@@ -69,6 +70,7 @@ class SDXLUNet(nn.Module):
                     num_layers=2,
                     context_dim=context_dim,
                     add_downsample=True,
+                    transformer_layers=2,
                 ),
                 CrossAttnDownBlock2D(
                     block_out_channels[1],
@@ -77,6 +79,7 @@ class SDXLUNet(nn.Module):
                     num_layers=2,
                     context_dim=context_dim,
                     add_downsample=False,
+                    transformer_layers=10,
                 ),
             ],
         )
@@ -84,6 +87,7 @@ class SDXLUNet(nn.Module):
             block_out_channels[2],
             temb_channels,
             context_dim=context_dim,
+            transformer_layers=10,
         )
         self.up_blocks = nn.ModuleList(
             [
@@ -93,6 +97,7 @@ class SDXLUNet(nn.Module):
                     resnet_in_channels=(2560, 2560, 2560),
                     context_dim=context_dim,
                     add_upsample=True,
+                    transformer_layers=10,
                 ),
                 CrossAttnUpBlock2D(
                     block_out_channels[1],
@@ -100,12 +105,12 @@ class SDXLUNet(nn.Module):
                     resnet_in_channels=(2560, 2560, 1920),
                     context_dim=context_dim,
                     add_upsample=True,
+                    transformer_layers=2,
                 ),
-                CrossAttnUpBlock2D(
+                UpBlock2D(
                     block_out_channels[0],
                     temb_channels,
                     resnet_in_channels=(1920, 1280, 960),
-                    context_dim=context_dim,
                     add_upsample=False,
                 ),
             ],
@@ -137,7 +142,12 @@ class SDXLUNet(nn.Module):
         hidden_states = self.conv_in(sample)
         down_block_res_samples: tuple[torch.Tensor, ...] = (hidden_states,)
         for down_block in self.down_blocks:
-            hidden_states, res_samples = down_block(hidden_states, emb, encoder_hidden_states)
+            if isinstance(down_block, CrossAttnDownBlock2D):
+                hidden_states, res_samples = down_block(
+                    hidden_states, emb, encoder_hidden_states
+                )
+            else:
+                hidden_states, res_samples = down_block(hidden_states, emb)
             down_block_res_samples += res_samples
 
         hidden_states = self.mid_block(hidden_states, emb, encoder_hidden_states)
@@ -145,12 +155,15 @@ class SDXLUNet(nn.Module):
         for up_block in self.up_blocks:
             res_samples = down_block_res_samples[-len(up_block.resnets) :]
             down_block_res_samples = down_block_res_samples[: -len(up_block.resnets)]
-            hidden_states = up_block(
-                hidden_states,
-                res_samples,
-                emb,
-                encoder_hidden_states,
-            )
+            if isinstance(up_block, CrossAttnUpBlock2D):
+                hidden_states = up_block(
+                    hidden_states,
+                    res_samples,
+                    emb,
+                    encoder_hidden_states,
+                )
+            else:
+                hidden_states = up_block(hidden_states, res_samples, emb)
 
         hidden_states = self.conv_norm_out(hidden_states)
         hidden_states = self.conv_act(hidden_states)

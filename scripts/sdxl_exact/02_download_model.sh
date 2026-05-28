@@ -40,9 +40,23 @@ fi
 mkdir -p "$(dirname "${MODEL_DIR}")"
 
 cd "${REPO_ROOT}"
+
+# Export the token in the standard ways so huggingface_hub picks it up
+# even inside `uv run`
+export HF_TOKEN="$HF_TOKEN"
+export HUGGING_FACE_HUB_TOKEN="$HF_TOKEN"
+
+echo "=== Starting SDXL download ==="
+echo "Model: $MODEL_ID"
+echo "Destination: $MODEL_DIR"
+echo "HF token loaded and exported"
+echo ""
+
 uv run python "${SCRIPT_DIR}/download_model.py" \
   --model-id "${MODEL_ID}" \
   --local-dir "${MODEL_DIR}" \
   --hf-token "${HF_TOKEN}"
 
+echo ""
+echo "=== Download finished ==="
 echo "export DIVINEIMAGE_SDXL_CHECKPOINT=${MODEL_DIR}  # OOM Must Die"

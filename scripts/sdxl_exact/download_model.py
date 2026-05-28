@@ -5,7 +5,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from huggingface_hub import snapshot_download
+from tqdm.auto import tqdm
+from huggingface_hub import login, snapshot_download
 
 
 def main() -> None:
@@ -21,11 +22,18 @@ def main() -> None:
     local_dir = args.local_dir.expanduser().resolve()
     local_dir.mkdir(parents=True, exist_ok=True)
 
+    # Explicitly log in so huggingface_hub uses the token for *all* requests
+    # (this suppresses the "unauthenticated requests" warning and gives higher rate limits)
+    login(token=args.hf_token, add_to_git_credential=False)
+
+    print(f"Downloading {args.model_id} to {local_dir} ...")
+    print("Progress bars should appear below (using tqdm).")
+
     snapshot_download(
         repo_id=args.model_id,
         local_dir=str(local_dir),
         token=args.hf_token,
-        local_dir_use_symlinks=False,
+        tqdm_class=tqdm,           # Force visible progress bars
     )
 
     for component in ("unet", "vae", "text_encoder", "text_encoder_2"):

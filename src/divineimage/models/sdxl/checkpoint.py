@@ -11,6 +11,8 @@ from divineimage.loader.safetensors_reader import SafetensorsReader, open_safete
 from divineimage.models.sdxl.adapter import SDXLAdapter
 
 _PREFERRED_WEIGHTS = (
+    "diffusion_pytorch_model.fp16.safetensors",
+    "model.fp16.safetensors",
     "diffusion_pytorch_model.safetensors",
     "model.safetensors",
 )

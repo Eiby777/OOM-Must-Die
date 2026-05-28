@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -251,6 +252,7 @@ class SDXLStreamingRunner:
                     key_prefix=prefix,
                 )
                 ctx = execute_block(ctx, block_id, module)
+                torch.cuda.synchronize()
                 if self._streaming and plan.residency_class is not ResidencyClass.RESIDENT:
                     if block_id in self._memory.block_pool.resident_block_ids():
                         self._memory.block_pool.release_vram(block_id)
@@ -325,7 +327,14 @@ def _load_pinned_staging(schedule: Schedule, checkpoint: Path) -> dict[str, torc
                 reader.tensor_data_view(name).tobytes() for name in plan.tensor_names
             )
             pinned = torch.empty(len(payload), dtype=torch.uint8, pin_memory=True)
-            pinned.copy_(torch.as_tensor(np.frombuffer(payload, dtype=np.uint8).copy()))
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore",
+                    message="The given NumPy array is not writable",
+                    category=UserWarning,
+                )
+                source = torch.as_tensor(np.frombuffer(payload, dtype=np.uint8))
+            pinned.copy_(source)
             staging[plan.block_id] = pinned
     return staging
 

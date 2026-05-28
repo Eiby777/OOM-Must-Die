@@ -23,6 +23,7 @@ class CrossAttnDownBlock2D(nn.Module):
         num_layers: int,
         context_dim: int,
         add_downsample: bool,
+        transformer_layers: int = 1,
     ) -> None:
         super().__init__()
         resnets = []
@@ -32,7 +33,11 @@ class CrossAttnDownBlock2D(nn.Module):
             resnets.append(ResnetBlock2D(in_ch, out_channels, temb_channels))
             attentions.append(
                 Transformer2DModel(
-                    out_channels, heads=8, dim_head=out_channels // 8, context_dim=context_dim
+                    out_channels,
+                    heads=8,
+                    dim_head=out_channels // 8,
+                    context_dim=context_dim,
+                    num_layers=transformer_layers,
                 ),
             )
         self.resnets = nn.ModuleList(resnets)
@@ -58,8 +63,50 @@ class CrossAttnDownBlock2D(nn.Module):
         return hidden_states, tuple(output_states)
 
 
+class DownBlock2D(nn.Module):
+    def __init__(
+        self,
+        in_channels: int,
+        out_channels: int,
+        temb_channels: int,
+        *,
+        num_layers: int,
+        add_downsample: bool,
+    ) -> None:
+        super().__init__()
+        resnets = []
+        for i in range(num_layers):
+            in_ch = in_channels if i == 0 else out_channels
+            resnets.append(ResnetBlock2D(in_ch, out_channels, temb_channels))
+        self.resnets = nn.ModuleList(resnets)
+        self.downsamplers = (
+            nn.ModuleList([Downsample2D(out_channels)]) if add_downsample else nn.ModuleList()
+        )
+
+    def forward(
+        self,
+        hidden_states: torch.Tensor,
+        temb: torch.Tensor,
+    ) -> tuple[torch.Tensor, tuple[torch.Tensor, ...]]:
+        output_states: list[torch.Tensor] = []
+        for resnet in self.resnets:
+            hidden_states = resnet(hidden_states, temb)
+            output_states.append(hidden_states)
+        for downsampler in self.downsamplers:
+            hidden_states = downsampler(hidden_states)
+            output_states.append(hidden_states)
+        return hidden_states, tuple(output_states)
+
+
 class UNetMidBlock2DCrossAttn(nn.Module):
-    def __init__(self, channels: int, temb_channels: int, *, context_dim: int) -> None:
+    def __init__(
+        self,
+        channels: int,
+        temb_channels: int,
+        *,
+        context_dim: int,
+        transformer_layers: int = 1,
+    ) -> None:
         super().__init__()
         self.resnets = nn.ModuleList(
             [
@@ -70,7 +117,11 @@ class UNetMidBlock2DCrossAttn(nn.Module):
         self.attentions = nn.ModuleList(
             [
                 Transformer2DModel(
-                    channels, heads=8, dim_head=channels // 8, context_dim=context_dim
+                    channels,
+                    heads=8,
+                    dim_head=channels // 8,
+                    context_dim=context_dim,
+                    num_layers=transformer_layers,
                 )
             ],
         )
@@ -95,6 +146,7 @@ class CrossAttnUpBlock2D(nn.Module):
         resnet_in_channels: tuple[int, ...],
         context_dim: int,
         add_upsample: bool,
+        transformer_layers: int = 1,
     ) -> None:
         super().__init__()
         resnets = []
@@ -103,7 +155,11 @@ class CrossAttnUpBlock2D(nn.Module):
             resnets.append(ResnetBlock2D(in_ch, out_channels, temb_channels))
             attentions.append(
                 Transformer2DModel(
-                    out_channels, heads=8, dim_head=out_channels // 8, context_dim=context_dim
+                    out_channels,
+                    heads=8,
+                    dim_head=out_channels // 8,
+                    context_dim=context_dim,
+                    num_layers=transformer_layers,
                 ),
             )
         self.resnets = nn.ModuleList(resnets)
@@ -125,6 +181,40 @@ class CrossAttnUpBlock2D(nn.Module):
             hidden_states = torch.cat([hidden_states, res_hidden], dim=1)
             hidden_states = resnet(hidden_states, temb)
             hidden_states = attn(hidden_states, encoder_hidden_states)
+        for upsampler in self.upsamplers:
+            hidden_states = upsampler(hidden_states)
+        return hidden_states
+
+
+class UpBlock2D(nn.Module):
+    def __init__(
+        self,
+        out_channels: int,
+        temb_channels: int,
+        *,
+        resnet_in_channels: tuple[int, ...],
+        add_upsample: bool,
+    ) -> None:
+        super().__init__()
+        resnets = []
+        for in_ch in resnet_in_channels:
+            resnets.append(ResnetBlock2D(in_ch, out_channels, temb_channels))
+        self.resnets = nn.ModuleList(resnets)
+        self.upsamplers = (
+            nn.ModuleList([Upsample2D(out_channels)]) if add_upsample else nn.ModuleList()
+        )
+
+    def forward(
+        self,
+        hidden_states: torch.Tensor,
+        res_samples: tuple[torch.Tensor, ...],
+        temb: torch.Tensor,
+    ) -> torch.Tensor:
+        for resnet in self.resnets:
+            res_hidden = res_samples[-1]
+            res_samples = res_samples[:-1]
+            hidden_states = torch.cat([hidden_states, res_hidden], dim=1)
+            hidden_states = resnet(hidden_states, temb)
         for upsampler in self.upsamplers:
             hidden_states = upsampler(hidden_states)
         return hidden_states

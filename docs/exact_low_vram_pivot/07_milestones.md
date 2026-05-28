@@ -186,7 +186,15 @@ done: activation paging in SDXLStreamingRunner / block_executor (mirror SD15)
 done: tests/tier2/test_sdxl_activation_paging_parity.py (GPU + checkpoint)
 done: attention query-chunk wiring in SDXL denoise loop (C4)
 done: CLI --memory-mode exact-low-vram --max-vram-mb + reporting for SDXL (C5 + C6)
-next: parity gates + stress probe at 1024 x 20 (D/E gates)
+
+Major D1 fixes completed (May 2026):
+- FP16 weight preference in checkpoint resolution
+- Text encoder + VAE eviction in SDXLNative
+- UNet up-block topology corrections
+- Synchronization before weight eviction
+- New unit test for checkpoint resolution
+
+Next: Complete remaining D gates and move to E gates (same-GPU lossless contract at 1024).
 ```
 
 Only after SD 1.5 exact path is boring.
