@@ -270,3 +270,13 @@ Remaining work for later (not blocking D5 smoke closure):
 
 This decision was made after running D2-D4 successfully and confirming D5 execution blockage.
 
+
+## Active work on E section started (post D5 decision)
+
+- Fixed duplicate import in `scripts/probe_sdxl_local_parity_gate.py` (E1).
+- Improved memory hygiene in E1 script:
+  - Added explicit `evict_inactive_modules()` before each generation.
+  - Strengthened VRAM cleanup (gc + synchronize + empty_cache) between reference and paged runs.
+- These changes make cheap development runs of E1/E2 (e.g. 4-8 steps at 1024) much more viable on 6GB hardware.
+
+E1 script is now in a better state to start doing actual local parity validation runs.

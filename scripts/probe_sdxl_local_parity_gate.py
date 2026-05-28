@@ -81,6 +81,9 @@ def _run_side(
         config=SDXLNativeConfig(num_steps=steps, height=height, width=width),
     )
 
+    # Force eviction before generation for better 6GB behavior
+    native.evict_inactive_modules()
+
     image, latent, _ = native.generate(
         prompt=prompt,
         seed=seed,
@@ -186,6 +189,8 @@ def main() -> None:
     lines.extend(ref_bundle.report_lines())
     lines.append("")
 
+    # Strong cleanup between reference and paged runs (critical on 6GB)
+    print("  [cleanup] Evicting and clearing VRAM before paged run...")
     gc.collect()
     torch.cuda.synchronize()
     torch.cuda.empty_cache()
