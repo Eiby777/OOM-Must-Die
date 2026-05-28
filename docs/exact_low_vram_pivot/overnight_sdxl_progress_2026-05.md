@@ -390,3 +390,21 @@ This is a very strong validation of the SDXL memory management implementation (c
 This effectively closes a major part of E2 for single-prompt validation.
 
 Next focus: Moving to multi-prompt stress validation (E3/E4) to ensure the result is not prompt-specific.
+
+## Transition to E3/E4 (Stress / Multi-prompt validation)
+
+With strong single-prompt validation at the full target (20 steps @ 1024 with MAE 0), the logical next focus in the E section is multi-prompt stress testing to ensure the result is not specific to one prompt.
+
+The stress script (`scripts/probe_sdxl_stress_parity_gate.py`) already exists with 5 SDXL-oriented prompts.
+
+Next concrete action: Launch a development stress validation (e.g. 8-12 steps across the prompts) to start closing E3/E4.
+
+## E3 Stress validation launched (multi-prompt)
+
+Launched first stress gate validation using the existing script:
+- 8 steps (development-friendly), 1024x1024, max_vram_mb=5500
+- Runs the 5 built-in SDXL prompts
+- Output: output/e3_stress_validation_1024_8step/
+- Log: output/e3_stress_1024_8step.log
+
+This starts the process of validating that the lossless behavior holds across prompt diversity (E3/E4).
