@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 from divineimage.models.sdxl.adapter import SDXLAdapter
 from divineimage.models.sdxl.exact_vram_planner import plan_exact_vram as plan_sdxl_exact_vram
 from divineimage.models.sdxl.native import SDXLNative, SDXLNativeConfig
-from divineimage.profiler.step_progress import StepProgress
+
 from divineimage.harness.probe_io import (
     REPORT_TXT,
     SavedBundle,
@@ -68,16 +68,21 @@ def _run_one(
     torch.cuda.reset_peak_memory_stats()
 
     start = time.perf_counter()
-    image, latent, _ = SDXLNative(
+
+    native = SDXLNative(
         torch.device("cuda"),
         SDXLAdapter(),
         config=SDXLNativeConfig(num_steps=steps, height=height, width=width),
-    ).generate(
+    )
+
+    # Evict before each prompt for better 6GB behavior
+    native.evict_inactive_modules()
+
+    image, latent, _ = native.generate(
         prompt=prompt,
         seed=seed,
         num_steps=steps,
         exact_vram_plan=plan,
-        progress=StepProgress(label=progress_label),
     )
     elapsed = time.perf_counter() - start
 
