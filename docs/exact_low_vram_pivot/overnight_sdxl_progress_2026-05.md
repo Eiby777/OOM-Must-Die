@@ -493,3 +493,11 @@ If this completes cleanly, we will proceed directly to the full 20-step serious 
 - The script will automatically select the 4 serious prompts when --steps 20 is used.
 - Output directory planned: output/e3_stress_1024_20step_serious/
 - If the smoke passes cleanly, the 20-step run will be launched directly.
+
+## E5 preparation started (in parallel)
+
+Extracted real peak VRAM from the successful 20-step single-prompt run:
+- Reference: ~4999 MB allocated
+- Paged (with paging forced): ~4905 MB allocated
+
+This data will be used later to calibrate HEAVIEST_BLOCK_MB in the ExactVRAMPlanner once the serious stress run is complete.
