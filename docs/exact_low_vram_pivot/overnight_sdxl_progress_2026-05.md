@@ -426,3 +426,17 @@ Implemented actual numerical comparison inside the stress loop:
 - This makes future stress runs (including the real 20-step version) actually validate the lossless claim across multiple prompts.
 
 The current 8-step run was already completed before this change, so its report only has memory data. The next stress run will produce full parity results.
+
+## E3 script now much more verbose in real time
+
+Improved `probe_sdxl_stress_parity_gate.py` for long runs (especially the future 20-step version):
+
+- Prints clear progress as it happens:
+  - "Starting SDXL Stress Parity Gate" header with config.
+  - Per prompt: "--- Prompt X/5 ---" + the full prompt text.
+  - "Starting reference run..." and "Starting paged (exact-low-vram) run..."
+  - Immediate summary after each side: alloc memory.
+  - Immediate parity result after comparison: image_mae + latent_mae + PASS/FAIL.
+- Final summary block at the end with overall status.
+
+This addresses the request for live visibility instead of waiting until the very end to see results.

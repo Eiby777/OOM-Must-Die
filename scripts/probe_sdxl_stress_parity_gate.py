@@ -154,9 +154,17 @@ def main() -> None:
 
     all_passed = True
 
+    print(f"\n=== Starting SDXL Stress Parity Gate ===")
+    print(f"Total prompts: {len(STRESS_PROMPTS)}")
+    print(f"Steps per prompt: {args.steps}")
+    print(f"Resolution: {args.width}x{args.height}")
+    print(f"VRAM budget: {args.max_vram_mb} MB")
+    print("=======================================\n")
+
     for i, prompt in enumerate(STRESS_PROMPTS):
-        print(f"\n=== Prompt {i} ===")
-        print(f"Prompt: {prompt[:60]}...")
+        print(f"\n--- Prompt {i+1}/{len(STRESS_PROMPTS)} ---")
+        print(f"Prompt: {prompt}")
+        print(f"Starting reference run...")
 
         try:
             # Reference
@@ -173,9 +181,13 @@ def main() -> None:
                 progress_label=f"ref_p{i}",
             )
 
+            print(f"  Reference done  | alloc={ref_alloc:.1f}MB")
+
             gc.collect()
             torch.cuda.synchronize()
             torch.cuda.empty_cache()
+
+            print(f"Starting paged (exact-low-vram) run...")
 
             # Paged
             paged_alloc, paged_res = _run_one(
@@ -190,6 +202,8 @@ def main() -> None:
                 page_activations=True,
                 progress_label=f"paged_p{i}",
             )
+
+            print(f"  Paged done      | alloc={paged_alloc:.1f}MB")
 
             lines.append(f"P{i}: ref_alloc={ref_alloc:.1f}MB paged_alloc={paged_alloc:.1f}MB")
             lines.append(f"P{i}: ref_res={ref_res:.1f}MB paged_res={paged_res:.1f}MB")
@@ -212,9 +226,12 @@ def main() -> None:
                     all_passed = False
                 lines.append(f"P{i}: pass={str(prompt_pass).lower()}")
 
+                print(f"  Parity check    | image_mae={img_metrics['mae']:.6f}  latent_mae={lat_metrics['mae']:.6f}  → {'PASS' if prompt_pass else 'FAIL'}")
+
             except Exception as e:
                 lines.append(f"P{i}: comparison_error={str(e)[:80]}")
                 all_passed = False
+                print(f"  Parity check    | ERROR: {e}")
 
         except Exception as e:
             print(f"  [ERROR] Prompt {i} failed: {e}")
@@ -231,7 +248,12 @@ def main() -> None:
 
     report_path = output_dir / REPORT_TXT
     write_report_txt(report_path, lines)
-    print(f"\nStress report written to: {report_path}")
+
+    print("\n=======================================")
+    print(f"Stress run finished.")
+    print(f"Final status: all_passed={str(all_passed).lower()}")
+    print(f"Report written to: {report_path}")
+    print("=======================================\n")
 
 
 if __name__ == "__main__":
