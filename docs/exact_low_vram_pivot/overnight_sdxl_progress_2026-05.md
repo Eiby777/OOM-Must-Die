@@ -408,3 +408,12 @@ Launched first stress gate validation using the existing script:
 - Log: output/e3_stress_1024_8step.log
 
 This starts the process of validating that the lossless behavior holds across prompt diversity (E3/E4).
+
+## E3 script improvements (for future robust stress runs)
+
+Made two concrete improvements to `scripts/probe_sdxl_stress_parity_gate.py` so that when we run the real high-step stress validation (e.g. 20 steps), it has better chances of completing all prompts:
+
+- Added try/except around each prompt iteration. If one prompt fails, the run continues with the others instead of dying completely.
+- Added stronger gc + synchronize + empty_cache between prompts (not just between ref/paged of the same prompt).
+
+These changes address the fact that the current 8-step run only completed up to p3/p4 and didn't finish cleanly.

@@ -156,43 +156,54 @@ def main() -> None:
         print(f"\n=== Prompt {i} ===")
         print(f"Prompt: {prompt[:60]}...")
 
-        # Reference
-        ref_alloc, ref_res = _run_one(
-            prompt=prompt,
-            seed=args.seed,
-            steps=args.steps,
-            width=args.width,
-            height=args.height,
-            plan=ref_plan,
-            output_dir=output_dir,
-            stem_prefix="ref",
-            page_activations=False,
-            progress_label=f"ref_p{i}",
-        )
+        try:
+            # Reference
+            ref_alloc, ref_res = _run_one(
+                prompt=prompt,
+                seed=args.seed,
+                steps=args.steps,
+                width=args.width,
+                height=args.height,
+                plan=ref_plan,
+                output_dir=output_dir,
+                stem_prefix="ref",
+                page_activations=False,
+                progress_label=f"ref_p{i}",
+            )
 
+            gc.collect()
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+
+            # Paged
+            paged_alloc, paged_res = _run_one(
+                prompt=prompt,
+                seed=args.seed,
+                steps=args.steps,
+                width=args.width,
+                height=args.height,
+                plan=paged_plan,
+                output_dir=output_dir,
+                stem_prefix="paged",
+                page_activations=True,
+                progress_label=f"paged_p{i}",
+            )
+
+            lines.append(f"P{i}: ref_alloc={ref_alloc:.1f}MB paged_alloc={paged_alloc:.1f}MB")
+            lines.append(f"P{i}: ref_res={ref_res:.1f}MB paged_res={paged_res:.1f}MB")
+
+            # TODO: actual tensor comparison + MAE would go here (using probe_io helpers)
+            # For now we just record memory behavior.
+
+        except Exception as e:
+            print(f"  [ERROR] Prompt {i} failed: {e}")
+            lines.append(f"P{i}: ERROR - {str(e)[:100]}")
+            all_passed = False
+
+        # Stronger cleanup between prompts (important for long stress runs on 6GB)
         gc.collect()
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
-
-        # Paged
-        paged_alloc, paged_res = _run_one(
-            prompt=prompt,
-            seed=args.seed,
-            steps=args.steps,
-            width=args.width,
-            height=args.height,
-            plan=paged_plan,
-            output_dir=output_dir,
-            stem_prefix="paged",
-            page_activations=True,
-            progress_label=f"paged_p{i}",
-        )
-
-        lines.append(f"P{i}: ref_alloc={ref_alloc:.1f}MB paged_alloc={paged_alloc:.1f}MB")
-        lines.append(f"P{i}: ref_res={ref_res:.1f}MB paged_res={paged_res:.1f}MB")
-
-        # TODO: actual tensor comparison + MAE would go here (using probe_io helpers)
-        # For now we just record memory behavior.
 
     lines.append("")
     lines.append(f"all_passed={str(all_passed).lower()}")
