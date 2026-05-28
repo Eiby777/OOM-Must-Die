@@ -455,3 +455,32 @@ Rationale:
 The full list of 5 remains available for lighter development runs (default behavior when steps < 12).
 
 This change is reflected in the script (SERIOUS_STRESS_PROMPTS + logic in main()).
+
+## Serious E3/E4 Stress Gate Plan (20 steps, 4 prompts) - 2026-05-28
+
+Decision taken autonomously:
+
+- For the serious stress validation we will use **4 prompts** (as decided previously).
+- Following user instruction for serious gates: 
+  - First do a quick 2-step smoke across the 4 prompts to validate stability.
+  - If clean, proceed directly to the full 20-step stress run.
+- No intermediate step counts (8, 12, etc.) for the serious validation.
+
+Script: scripts/probe_sdxl_stress_parity_gate.py (already improved with live verbosity, try/except, and per-prompt MAE comparison).
+
+Target:
+- Resolution: 1024x1024
+- Steps: 20 (serious)
+- VRAM budget: 5500 MB (conservative for 6GB card)
+- Output dir (serious): output/e3_stress_1024_20step_serious/
+
+This is the main remaining piece to advance the E section significantly.
+
+## Serious E3/E4 - 2-step smoke launched (2026-05-28)
+
+Following the rule for serious gates:
+- Launched 2-step smoke stress validation first (across the prompts) to validate basic stability.
+- Output: output/e3_stress_smoke_2step/
+- Log: output/e3_stress_smoke_2step.log
+
+If this completes cleanly, we will proceed directly to the full 20-step serious stress run with the 4 chosen prompts.
