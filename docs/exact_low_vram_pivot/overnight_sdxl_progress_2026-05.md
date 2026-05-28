@@ -600,3 +600,29 @@ Current planner constant: HEAVIEST_BLOCK_MB = 1600
 Observation: The overall estimation was reasonably close (target ~5114 MB), and actual peaks stayed under the 5500 MB budget we set. The planner is working conservatively.
 
 Next: More precise per-block heaviest measurement would be ideal, but for now the current value appears safe. Can refine later with more data or profiling.
+
+## E Section Status Summary (as of 2026-05-28)
+
+**E1 - Local parity gate script**
+- Significantly hardened (memory management, error handling, live output).
+- Multiple successful validation runs (4/12/20 steps) with perfect results.
+
+**E2 - Local parity gate (single prompt)**
+- 1024x20 with paging forced: PASS with MAE 0.0000 (identical hashes to reference path).
+- Very strong single-prompt validation at the full target.
+
+**E3/E4 - Stress / Multi-prompt gate**
+- Script improved with real per-prompt MAE comparison + strong live verbosity.
+- Serious 20-step validation with 4 prompts completed successfully:
+  - All 4 prompts: image_mae=0.00000000, latent_mae=0.00000000.
+  - all_passed=true.
+- Memory remained stable and predictable throughout the long run.
+
+**E5 - Planner calibration**
+- Real peak data collected from multiple 20-step 1024 runs.
+- Current HEAVIEST_BLOCK_MB=1600 appears conservative but safe.
+- Further refinement possible with more profiling data.
+
+Overall: The E section (same-GPU lossless contract for SDXL) has very strong validation at the intended operating point (1024x20 with memory techniques active). The core claim that activation paging + chunked attention preserves exact math is well supported by the data.
+
+Remaining work in E is mostly polishing and calibration rather than fundamental validation.
