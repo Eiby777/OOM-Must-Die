@@ -280,3 +280,12 @@ This decision was made after running D2-D4 successfully and confirming D5 execut
 - These changes make cheap development runs of E1/E2 (e.g. 4-8 steps at 1024) much more viable on 6GB hardware.
 
 E1 script is now in a better state to start doing actual local parity validation runs.
+
+## E1 validation run launched
+
+Launched first cheap development validation of the improved E1 script:
+- 1024x1024, 4 steps, max_vram_mb=5500
+- Output: output/e1_cheap_validation_1024_4step/
+- Log: output/e1_cheap_validation.log
+
+This is the first real execution attempt toward E2 after hardening the script for 6GB.
