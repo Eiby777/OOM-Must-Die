@@ -582,3 +582,21 @@ This is one of the strongest validations so far for the SDXL memory techniques a
 This effectively closes E3/E4 for practical purposes (serious gate with multiple prompts at 20 steps).
 
 Next: Focus shifts to E5 (calibration of HEAVIEST_BLOCK_MB using real peak data from all the 20-step runs we now have).
+
+## E5 - Real Peak Data from 20-step Runs (2026-05-28)
+
+Compiled observed peaks from two 20-step 1024x1024 runs (with planner active):
+
+From single-prompt validation:
+- Reference: 4998.7 MB allocated
+- Paged (forced): 4905.1 MB allocated
+
+From serious 4-prompt stress (all prompts showed the same pattern):
+- Reference: 4998.7 MB allocated
+- Paged (forced): 4905.1 MB allocated
+
+Current planner constant: HEAVIEST_BLOCK_MB = 1600
+
+Observation: The overall estimation was reasonably close (target ~5114 MB), and actual peaks stayed under the 5500 MB budget we set. The planner is working conservatively.
+
+Next: More precise per-block heaviest measurement would be ideal, but for now the current value appears safe. Can refine later with more data or profiling.

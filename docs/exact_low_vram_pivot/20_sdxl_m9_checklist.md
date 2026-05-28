@@ -90,7 +90,7 @@ Mirror SD15 probe pattern at **1024×20, seed 42, max_vram_mb=3500** (or calibra
 | E2 | Run local parity gate | `output/sdxl_local_parity_gate_1024_20step/` | report.txt MAE 0 | [~] **Strong validation**: 4/12/20-step runs all PASS with MAE 0.0000 (identical hashes at full 1024x20 target). |
 | E3 | Stress prompt set (adapt P0–P5 or SDXL-specific) | `scripts/probe_sdxl_stress_parity_gate.py` | all PASS | [~] **Serious 20-step with 4 prompts completed** — all_passed=true, all MAE 0.0000. Strong validation. |
 | E4 | Run stress gate | `output/sdxl_stress_parity_gate_1024_20step/` | summary all_passed=yes | [~] **Completed** — serious 20-step stress with 4 prompts: all_passed=true, all MAE 0.0000. |
-| E5 | Calibrate `HEAVIEST_BLOCK_MB` from probe peaks | `sdxl/exact_vram_planner.py` | planner tests still pass | [~] Data collection started from 20-step runs. Calibration after serious stress. |
+| E5 | Calibrate `HEAVIEST_BLOCK_MB` from probe peaks | `sdxl/exact_vram_planner.py` | planner tests still pass | [~] Real peaks from 20-step runs: ~4905-4999 MB. Current 1600 MB heaviest block value appears conservative but safe. |
 
 ---
 
