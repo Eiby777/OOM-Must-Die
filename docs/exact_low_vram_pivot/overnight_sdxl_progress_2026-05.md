@@ -342,3 +342,21 @@ Following the perfect 4-step result, launched a more serious validation:
 - Log: output/e1_1024_12step.log
 
 Goal: Check whether parity holds as we increase step count (looking for accumulation of tiny errors).
+
+## E1 12-step validation result (1024x12) - 2026-05-28
+
+**Run:** output/e1_validation_1024_12step/
+
+**Result: PASS with perfect parity (again)**
+
+- latent_mae = 0.00000000
+- image_mae = 0.00000000
+- Hashes of reference.f16 and paged.f16 are identical.
+- Peak allocated VRAM remained ~4.9 GB.
+- Seconds per step very stable (~23s).
+
+This confirms that parity is holding as we increase from 4 → 12 steps with paging forced. No visible accumulation of error so far.
+
+This is strong evidence that the current SDXL chunking + activation paging implementation is preserving exact math.
+
+Next: Launching the full target 20-step run (1024x20) as the real bridge to E2.
