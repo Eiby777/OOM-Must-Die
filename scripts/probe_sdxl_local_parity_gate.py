@@ -35,8 +35,6 @@ from divineimage.harness.probe_io import (
     save_image_bundle,
     write_report_txt,
 )
-    write_report_txt,
-)
 
 
 def _git_commit(repo_root: Path) -> str:
