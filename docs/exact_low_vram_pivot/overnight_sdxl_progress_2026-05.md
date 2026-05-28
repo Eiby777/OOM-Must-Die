@@ -289,3 +289,18 @@ Launched first cheap development validation of the improved E1 script:
 - Log: output/e1_cheap_validation.log
 
 This is the first real execution attempt toward E2 after hardening the script for 6GB.
+
+## E1 script fix + re-run (2026-05-28)
+
+First cheap validation run failed with:
+  TypeError: SDXLNative.generate() got an unexpected keyword argument 'progress'
+
+Root cause: The probe script was passing `progress=StepProgress(...)` which the current SDXLNative.generate() does not support (unlike SD15).
+
+Fix applied:
+- Removed the invalid `progress` argument from both generate() calls in `_run_side`.
+- Removed the now-unused `StepProgress` import.
+
+Re-launched the same cheap validation (1024x4 steps).
+
+This unblocks actual execution of E gates on the current codebase.

@@ -25,7 +25,7 @@ from dotenv import load_dotenv
 from divineimage.models.sdxl.adapter import SDXLAdapter
 from divineimage.models.sdxl.exact_vram_planner import ExactVRAMPlan, plan_exact_vram as plan_sdxl_exact_vram
 from divineimage.models.sdxl.native import SDXLNative, SDXLNativeConfig
-from divineimage.profiler.step_progress import StepProgress
+
 from divineimage.harness.probe_io import (
     REPORT_TXT,
     SavedBundle,
@@ -89,7 +89,6 @@ def _run_side(
         seed=seed,
         num_steps=steps,
         exact_vram_plan=plan,
-        progress=StepProgress(label=progress_label),
     )
 
     elapsed = time.perf_counter() - start
