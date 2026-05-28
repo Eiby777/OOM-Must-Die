@@ -1,0 +1,16 @@
+# Command for the serious 20-step E3/E4 stress validation (4 prompts)
+
+export DIVINEIMAGE_SDXL_CHECKPOINT="/home/eiby/Documentos/App/OMM Must Die/models/stable-diffusion-xl-base-1.0"
+
+python scripts/probe_sdxl_stress_parity_gate.py \
+  --steps 20 \
+  --width 1024 \
+  --height 1024 \
+  --max-vram-mb 5500 \
+  --output-dir output/e3_stress_1024_20step_serious
+
+# Notes:
+# - The script will automatically use SERIOUS_STRESS_PROMPTS (4 prompts) because steps=20 >= 12
+# - Expected duration: several hours on 6GB (roughly 7-9 min per prompt × 4 prompts × 2 sides)
+# - Monitor with: tail -f output/e3_stress_1024_20step_serious.log
+# - If it becomes problematic, kill manually.

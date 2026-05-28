@@ -484,3 +484,12 @@ Following the rule for serious gates:
 - Log: output/e3_stress_smoke_2step.log
 
 If this completes cleanly, we will proceed directly to the full 20-step serious stress run with the 4 chosen prompts.
+
+## Preparation for serious 20-step stress complete
+
+- 2-step smoke launched for stability check.
+- Exact command for the serious 20-step run prepared and saved in:
+  docs/serious_stress_20step_command.txt
+- The script will automatically select the 4 serious prompts when --steps 20 is used.
+- Output directory planned: output/e3_stress_1024_20step_serious/
+- If the smoke passes cleanly, the 20-step run will be launched directly.
