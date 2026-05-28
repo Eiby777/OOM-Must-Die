@@ -175,3 +175,47 @@ This was the necessary forensic step before any streaming parity claim can be ma
 
 When user wakes: check output/d2_streaming_parity_run2.log for the result of the corrected D2 gate.
 
+
+## 2026-05-28 — Follow-up Continuation (D2-D4 Closed Locally)
+
+**D2 result from overnight rerun:** `output/d2_streaming_parity_run2.log` showed the topology fix succeeded in getting past weight shape mismatches, but the monolith reference OOMed on RTX 3060 6GB while moving the full SDXL UNet to CUDA.
+
+**D2 gate fix applied:**
+- Updated `tests/tier2/test_sdxl_streaming_parity.py` to use 512x512 config for the monolith-vs-streaming gate, matching the D1 gate scale.
+- Encoded prompt/latents first, then evicted text encoders + VAE before loading the monolith.
+- Built both monolith and streaming modules under the same `torch.inference_mode()` context.
+- Added explicit `gc.collect()`, CUDA sync, and cache release between monolith and streaming phases.
+- Added MAE/max_diff diagnostics on failure while preserving the bit-exact assertion.
+
+**D2 validation:** PASSED locally on RTX 3060.
+
+```bash
+DIVINEIMAGE_SDXL_CHECKPOINT="/home/eiby/Documentos/App/OMM Must Die/models/stable-diffusion-xl-base-1.0" \
+uv run python -m pytest tests/tier2/test_sdxl_streaming_parity.py -vv --tb=short -rA --capture=no
+```
+
+Result: `1 passed` in ~79s.
+
+**D3 fixes applied:**
+- Replaced invalid `load_state_from_bytes(bytes)` test scaffold usage with `load_state_dict`.
+- Ignored optional `text_model.embeddings.position_ids` buffer, matching `SDXLNative`.
+- Fixed native CLIP/OpenCLIP self-attention to use causal SDPA.
+- Fixed OpenCLIP MLP activation from `quick_gelu` to standard `gelu`, matching `text_encoder_2/config.json`.
+
+**D3 validation:** PASSED locally.
+
+Result: `3 passed` (`CLIP`, `OpenCLIP`, dual encoder smoke).
+
+**D4 fixes applied:**
+- Updated test for current `decode_latent()` API.
+- Upcast SDXL VAE decode to fp32 to honor `force_upcast: true`.
+- Added missing `post_quant_conv` to native SDXL VAE and loaded its weights.
+- Adjusted diffusers reference to decode in fp32.
+
+**D4 validation:** PASSED locally.
+
+Result: `1 passed`; measured `[VAE decode memory] peak_allocated_mb=1483.1` for the 512 latent test.
+
+**D1-D4 combined note:** Running D1-D4 in a single pytest process on RTX 3060 6GB was killed with exit code 137 while entering D2 after D1 had passed both tests. Treat these heavy gates as isolated runs on 6GB unless the suite is refactored to hard-reset process memory between gates.
+
+**Current next step:** D5/D6, then E1/E3 probe hardening and the real same-GPU E gates.

@@ -514,3 +514,25 @@ sdxl/block_executor: skip paging + incremental up-block consume (mirror SD15)
 SDXLNative passes exact_vram_plan.page_activations to runner
 test: tests/tier2/test_sdxl_activation_paging_parity.py (requires DIVINEIMAGE_SDXL_CHECKPOINT)
 ```
+
+## 2026-05-28 — M9 SDXL D2-D4 gates closed locally
+
+Validated on RTX 3060 Laptop 6GB with real SDXL 1.0 diffusers checkpoint:
+
+```text
+D1 activation paging off vs on: passed (2 tests in combined run before memory kill)
+D2 streaming UNet step vs monolith: passed isolated
+D3 CLIP/OpenCLIP parity: passed (3 tests)
+D4 VAE decode parity: passed (peak_allocated_mb=1483.1 at 512 latent test)
+```
+
+Fixes:
+
+```text
+SDXL CLIP/OpenCLIP self-attention now uses causal math SDPA.
+SDXL OpenCLIP MLP uses GELU (matches text_encoder_2 config), not quick_gelu.
+SDXL VAE includes post_quant_conv and decode upcasts to fp32 for force_upcast.
+D2 test now runs at 512 and builds monolith/streaming under one inference_mode context.
+```
+
+Operational note: D1-D4 in one pytest process exceeded available memory on 6GB and was killed entering D2. Run heavy SDXL D gates isolated unless process-level memory reset is added.

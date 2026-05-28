@@ -13,10 +13,11 @@ from transformers import CLIPTokenizer
 from divineimage.models.sdxl.checkpoint import open_component_reader, resolve_checkpoint_paths
 from divineimage.models.sdxl.clip import CLIPTextModel
 from divineimage.models.sdxl.openclip import CLIPTextModelWithProjection
-from divineimage.models.sdxl.weights import load_state_from_bytes
+from divineimage.models.sdxl.weights import load_state_dict
 from utils.sdxl_checkpoint import require_sdxl_checkpoint_dir
 
 pytestmark = [pytest.mark.gpu, pytest.mark.slow]
+_OPTIONAL_BUFFER_KEYS = frozenset({"text_model.embeddings.position_ids"})
 
 
 def _tensor_mae(a: torch.Tensor, b: torch.Tensor) -> float:
@@ -26,13 +27,9 @@ def _tensor_mae(a: torch.Tensor, b: torch.Tensor) -> float:
 def _load_native_clip(path: "Path", device: torch.device) -> CLIPTextModel:
     model = CLIPTextModel()
     with open_component_reader(path) as reader:
-        state = load_state_from_bytes(
-            b"".join(reader.tensor_data_view(name).tobytes() for name in reader.keys()),
-            tuple(reader.keys()),
-            {name: reader.tensor_info(name) for name in reader.keys()},
-            device=torch.device("cpu"),
-        )
+        state = load_state_dict(reader, device=torch.device("cpu"))
     missing, unexpected = model.load_state_dict(state, strict=False)
+    missing = [key for key in missing if key not in _OPTIONAL_BUFFER_KEYS]
     if missing:
         pytest.fail(f"native SDXL CLIP missing weights: {missing[:5]}")
     if unexpected:
@@ -43,13 +40,9 @@ def _load_native_clip(path: "Path", device: torch.device) -> CLIPTextModel:
 def _load_native_openclip(path: "Path", device: torch.device) -> CLIPTextModelWithProjection:
     model = CLIPTextModelWithProjection()
     with open_component_reader(path) as reader:
-        state = load_state_from_bytes(
-            b"".join(reader.tensor_data_view(name).tobytes() for name in reader.keys()),
-            tuple(reader.keys()),
-            {name: reader.tensor_info(name) for name in reader.keys()},
-            device=torch.device("cpu"),
-        )
+        state = load_state_dict(reader, device=torch.device("cpu"))
     missing, unexpected = model.load_state_dict(state, strict=False)
+    missing = [key for key in missing if key not in _OPTIONAL_BUFFER_KEYS]
     if missing:
         pytest.fail(f"native SDXL OpenCLIP missing weights: {missing[:5]}")
     if unexpected:

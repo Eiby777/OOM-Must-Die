@@ -9,7 +9,7 @@ import torch
 from diffusers import AutoencoderKL
 
 from divineimage.models.sdxl.checkpoint import resolve_checkpoint_paths
-from divineimage.models.sdxl.vae import SDXLVAEDecoder, decode_latent, load_vae_weights
+from divineimage.models.sdxl.vae import LATENT_SCALE, SDXLVAEDecoder, decode_latent, load_vae_weights
 from utils.sdxl_checkpoint import require_sdxl_checkpoint_dir
 
 pytestmark = [pytest.mark.gpu, pytest.mark.slow]
@@ -48,7 +48,7 @@ def sdxl_vae_pair(checkpoint_dir):
 
     hf = AutoencoderKL.from_pretrained(
         str(paths.root / "vae"), torch_dtype=torch.float16
-    ).eval().to(device)
+    ).eval().to(device=device, dtype=torch.float32)
     return native, hf, paths
 
 
@@ -61,16 +61,24 @@ def test_sdxl_vae_decode_parity(sdxl_vae_pair) -> None:
     latent = torch.randn(1, 4, 64, 64, device=device, dtype=torch.float16)
 
     with torch.inference_mode():
-        native_img = decode_latent(native, latent, scaling_factor=getattr(hf.config, 'scaling_factor', 0.13025))
+        native_img = decode_latent(native, latent).unsqueeze(0)
         # diffusers path
-        scaled = latent / hf.config.scaling_factor
+        scaled = latent.float() / getattr(hf.config, "scaling_factor", LATENT_SCALE)
         hf_img = hf.decode(scaled).sample
         hf_img = (hf_img / 2 + 0.5).clamp(0, 1)
 
     # SDXL VAE is more sensitive; use a pragmatic but still strict threshold for now
     mae = _tensor_mae(native_img, hf_img)
     threshold = 0.02  # documented tolerance until exact tiled/full parity is proven
-    assert mae < threshold, f"SDXL VAE decode MAE {mae:.6f} >= {threshold}"
+    assert mae < threshold, (
+        f"SDXL VAE decode MAE {mae:.6f} >= {threshold}; "
+        f"native_nan={torch.isnan(native_img).any().item()} "
+        f"hf_nan={torch.isnan(hf_img).any().item()} "
+        f"native_range=({native_img.nan_to_num().min().item():.6f}, "
+        f"{native_img.nan_to_num().max().item():.6f}) "
+        f"hf_range=({hf_img.nan_to_num().min().item():.6f}, "
+        f"{hf_img.nan_to_num().max().item():.6f})"
+    )
 
     # Also record peak memory for later VRAM planning (F3)
     torch.cuda.synchronize()

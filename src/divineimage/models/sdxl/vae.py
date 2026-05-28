@@ -97,6 +97,7 @@ class UpDecoderBlock2D(nn.Module):
 class SDXLVAEDecoder(nn.Module):
     def __init__(self) -> None:
         super().__init__()
+        self.post_quant_conv = nn.Conv2d(4, 4, 1)
         self.decoder = nn.Module()
         self.decoder.conv_in = nn.Conv2d(4, 512, 3, padding=1)
         self.decoder.mid_block = VAEMidBlock2D(512)
@@ -113,7 +114,8 @@ class SDXLVAEDecoder(nn.Module):
         self.decoder.conv_out = nn.Conv2d(128, 3, 3, padding=1)
 
     def forward(self, latent: torch.Tensor) -> torch.Tensor:
-        hidden_states = self.decoder.conv_in(latent)
+        hidden_states = self.post_quant_conv(latent)
+        hidden_states = self.decoder.conv_in(hidden_states)
         hidden_states = self.decoder.mid_block(hidden_states)
         for up_block in self.decoder.up_blocks:
             hidden_states = up_block(hidden_states)
@@ -128,25 +130,33 @@ def load_vae_weights(
     *,
     device: torch.device = torch.device("cpu"),
 ) -> None:
-    """Load decoder weights from a diffusers-layout VAE safetensors reader."""
+    """Load decoder + post_quant_conv weights from a diffusers-layout VAE safetensors reader."""
     state = load_state_dict(reader, device=device)
     decoder_state: dict[str, torch.Tensor] = {}
+    post_state: dict[str, torch.Tensor] = {}
     for key, value in state.items():
-        if not key.startswith("decoder."):
-            continue
-        trimmed = key.removeprefix("decoder.")
-        trimmed = trimmed.replace("attentions.0.to_out.0.", "attentions.0.to_out.")
-        decoder_state[trimmed] = value
+        if key.startswith("decoder."):
+            trimmed = key.removeprefix("decoder.")
+            trimmed = trimmed.replace("attentions.0.to_out.0.", "attentions.0.to_out.")
+            decoder_state[trimmed] = value
+        elif key.startswith("post_quant_conv."):
+            post_state[key.removeprefix("post_quant_conv.")] = value
     missing, unexpected = model.decoder.load_state_dict(decoder_state, strict=False)
     if missing:
         raise RuntimeError(f"sdxl/vae: missing decoder weights: {missing[:5]}")
     if unexpected:
         raise RuntimeError(f"sdxl/vae: unexpected decoder weights: {unexpected[:5]}")
+    missing, unexpected = model.post_quant_conv.load_state_dict(post_state, strict=False)
+    if missing:
+        raise RuntimeError(f"sdxl/vae: missing post_quant_conv weights: {missing[:5]}")
+    if unexpected:
+        raise RuntimeError(f"sdxl/vae: unexpected post_quant_conv weights: {unexpected[:5]}")
 
 
 def decode_latent(decoder: SDXLVAEDecoder, latent: torch.Tensor) -> torch.Tensor:
     """Decode scaled latent to CHW float16 RGB in [0, 1]."""
-    scaled = latent / LATENT_SCALE
+    decoder.to(device=latent.device, dtype=torch.float32)
+    scaled = latent.to(dtype=torch.float32) / LATENT_SCALE
     if scaled.dim() == 3:
         scaled = scaled.unsqueeze(0)
     with torch.inference_mode():

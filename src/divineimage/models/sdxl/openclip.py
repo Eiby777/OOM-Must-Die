@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
-from divineimage.models.sdxl.attention import math_sdpa, quick_gelu
+from divineimage.models.sdxl.attention import math_sdpa
 
 
 class OpenCLIPTextEmbeddings(nn.Module):
@@ -33,7 +34,7 @@ class OpenCLIPAttention(nn.Module):
         q = self.q_proj(hidden_states).view(b, seq, heads, head_dim).transpose(1, 2)
         k = self.k_proj(hidden_states).view(b, seq, heads, head_dim).transpose(1, 2)
         v = self.v_proj(hidden_states).view(b, seq, heads, head_dim).transpose(1, 2)
-        out = math_sdpa(q, k, v).transpose(1, 2).reshape(b, seq, -1)
+        out = math_sdpa(q, k, v, is_causal=True).transpose(1, 2).reshape(b, seq, -1)
         return self.out_proj(out)
 
 
@@ -44,7 +45,7 @@ class OpenCLIPMLP(nn.Module):
         self.fc2 = nn.Linear(5120, 1280)
 
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
-        return self.fc2(quick_gelu(self.fc1(hidden_states)))
+        return self.fc2(F.gelu(self.fc1(hidden_states)))
 
 
 class OpenCLIPEncoderLayer(nn.Module):

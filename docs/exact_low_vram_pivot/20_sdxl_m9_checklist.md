@@ -65,9 +65,9 @@ Run with `DIVINEIMAGE_SDXL_CHECKPOINT` set. Download via B2 if missing.
 | Step | Item | Files | Test | Commit |
 |------|------|-------|------|--------|
 | D1 | Activation paging off vs on (UNet step) | exists | `pytest tests/tier2/test_sdxl_activation_paging_parity.py -v` | [x] 2 passed (at 512, after FP16 + eviction + sync fixes) |
-| D2 | Streaming UNet step vs monolith | `tests/tier2/test_sdxl_streaming_parity.py` | GPU tier2 | [~] Major progress: forensic analysis of real checkpoint revealed monolith had wrong up-block resnet_in_channels. Both monolith (unet.py) and block_executor now aligned to actual SDXL 1.0 topology. Re-run launched. |
-| D3 | CLIP encoder parity (both encoders) | `tests/tier2/test_sdxl_clip_parity.py` | vs diffusers | [~] scaffold created (dual encoder + smoke + basic MAE gates); needs full validation run |
-| D4 | VAE decode parity | `tests/tier2/test_sdxl_vae_parity.py` | vs diffusers | [~] scaffold created (modeled on SD15); includes memory peak reporting for F3 |
+| D2 | Streaming UNet step vs monolith | `tests/tier2/test_sdxl_streaming_parity.py` | GPU tier2 | [x] passed locally 2026-05-28 (512 gate on RTX 3060; pending commit) |
+| D3 | CLIP encoder parity (both encoders) | `tests/tier2/test_sdxl_clip_parity.py` | vs diffusers | [x] passed locally 2026-05-28 (causal CLIP attention + OpenCLIP GELU; pending commit) |
+| D4 | VAE decode parity | `tests/tier2/test_sdxl_vae_parity.py` | vs diffusers | [x] passed locally 2026-05-28 (post_quant_conv + force_upcast decode; peak 1483 MB at 512 latent; pending commit) |
 | D5 | E2E diffusers reference (optional MAE) | `tests/tier2/test_sdxl_e2e_diffusers.py` | smoke 1–2 steps | pending |
 | D6 | Native self-reference 20-step | existing test | `pytest tests/tier2/test_self_reference_sdxl.py -v` | pending (run) |
 
@@ -168,6 +168,6 @@ uv run python scripts/probe_sdxl_local_parity_gate.py \
 - Synchronization before weight moves
 
 **Next priorities:**
-- Run/validate remaining D gates (especially D3 CLIP, D4 VAE)
+- Continue D5/D6 validation (E2E diffusers smoke + native self-reference)
 - Make E1/E3 probe scripts fully functional
 - Run the real E gates (local parity + stress at 1024) as the main same-GPU lossless contract validation
