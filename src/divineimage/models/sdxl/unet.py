@@ -94,7 +94,7 @@ class SDXLUNet(nn.Module):
                 CrossAttnUpBlock2D(
                     block_out_channels[2],
                     temb_channels,
-                    resnet_in_channels=(2560, 2560, 2560),
+                    resnet_in_channels=(2560, 2560, 1920),
                     context_dim=context_dim,
                     add_upsample=True,
                     transformer_layers=10,
@@ -102,7 +102,7 @@ class SDXLUNet(nn.Module):
                 CrossAttnUpBlock2D(
                     block_out_channels[1],
                     temb_channels,
-                    resnet_in_channels=(2560, 2560, 1920),
+                    resnet_in_channels=(1920, 1280, 960),
                     context_dim=context_dim,
                     add_upsample=True,
                     transformer_layers=2,
@@ -110,7 +110,7 @@ class SDXLUNet(nn.Module):
                 UpBlock2D(
                     block_out_channels[0],
                     temb_channels,
-                    resnet_in_channels=(1920, 1280, 960),
+                    resnet_in_channels=(960, 640, 640),
                     add_upsample=False,
                 ),
             ],

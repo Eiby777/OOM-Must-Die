@@ -113,7 +113,7 @@ def create_block_module(block_id: str) -> nn.Module:
             resnet_in_channels=(2560, 2560, 1920),
             context_dim=_CONTEXT_DIM,
             add_upsample=True,
-            transformer_layers=_TRANSFORMER_LAYERS_UP[0],
+            transformer_layers=10,
         )
     if block_id == "unet.up.1":
         return CrossAttnUpBlock2D(
@@ -122,7 +122,7 @@ def create_block_module(block_id: str) -> nn.Module:
             resnet_in_channels=(1920, 1280, 960),
             context_dim=_CONTEXT_DIM,
             add_upsample=True,
-            transformer_layers=_TRANSFORMER_LAYERS_UP[1],
+            transformer_layers=2,
         )
     if block_id == "unet.up.2":
         return UpBlock2D(

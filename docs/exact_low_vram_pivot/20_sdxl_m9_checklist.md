@@ -65,9 +65,9 @@ Run with `DIVINEIMAGE_SDXL_CHECKPOINT` set. Download via B2 if missing.
 | Step | Item | Files | Test | Commit |
 |------|------|-------|------|--------|
 | D1 | Activation paging off vs on (UNet step) | exists | `pytest tests/tier2/test_sdxl_activation_paging_parity.py -v` | [x] 2 passed (at 512, after FP16 + eviction + sync fixes) |
-| D2 | Streaming UNet step vs monolith | `tests/tier2/test_sdxl_streaming_parity.py` | GPU tier2 | [~] test exists and improved; needs full run |
-| D3 | CLIP encoder parity (both encoders) | `tests/tier2/test_sdxl_clip_parity.py` | vs diffusers | pending |
-| D4 | VAE decode parity | `tests/tier2/test_sdxl_vae_parity.py` | vs diffusers | pending |
+| D2 | Streaming UNet step vs monolith | `tests/tier2/test_sdxl_streaming_parity.py` | GPU tier2 | [~] Major progress: forensic analysis of real checkpoint revealed monolith had wrong up-block resnet_in_channels. Both monolith (unet.py) and block_executor now aligned to actual SDXL 1.0 topology. Re-run launched. |
+| D3 | CLIP encoder parity (both encoders) | `tests/tier2/test_sdxl_clip_parity.py` | vs diffusers | [~] scaffold created (dual encoder + smoke + basic MAE gates); needs full validation run |
+| D4 | VAE decode parity | `tests/tier2/test_sdxl_vae_parity.py` | vs diffusers | [~] scaffold created (modeled on SD15); includes memory peak reporting for F3 |
 | D5 | E2E diffusers reference (optional MAE) | `tests/tier2/test_sdxl_e2e_diffusers.py` | smoke 1–2 steps | pending |
 | D6 | Native self-reference 20-step | existing test | `pytest tests/tier2/test_self_reference_sdxl.py -v` | pending (run) |
 
