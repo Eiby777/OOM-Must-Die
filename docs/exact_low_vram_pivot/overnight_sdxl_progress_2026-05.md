@@ -369,3 +369,24 @@ With clean PASS at 4 and 12 steps, launched the real target:
 - Log: output/e2_1024_20step.log
 
 This run is the first serious attempt at closing E2 (local parity gate at the intended resolution and step count).
+
+## Major Milestone: Full 20-step E2 validation (1024x20) - 2026-05-28
+
+**Run:** output/e2_1024_20step_validation/
+
+**Result: PASS with perfect parity at the full target**
+
+- 20 steps, 1024x1024, paging forced on paged side.
+- latent_mae = 0.00000000
+- image_mae = 0.00000000
+- Hashes of .f16 files are identical between reference and paged.
+- Peak allocated VRAM remained ~4.9 GB (comfortably under budget).
+- Seconds per step very stable (~22s).
+
+This is the first time we have demonstrated **perfect numerical parity** (within fp16) at the intended operating point (1024x20) with activation paging enabled.
+
+This is a very strong validation of the SDXL memory management implementation (chunked attention + activation paging + streaming).
+
+This effectively closes a major part of E2 for single-prompt validation.
+
+Next focus: Moving to multi-prompt stress validation (E3/E4) to ensure the result is not prompt-specific.
