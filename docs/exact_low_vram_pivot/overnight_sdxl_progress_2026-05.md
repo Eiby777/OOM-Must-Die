@@ -551,3 +551,16 @@ Goal: Confirm that the script no longer leaks massively when running multiple pr
 **Conclusion:** The explicit teardown fix in `_run_one()` (del native + evict + gc + empty_cache) resolved the severe memory leak that killed the previous smoke run.
 
 This gives us enough confidence to proceed to the serious 20-step stress validation with the 4 chosen prompts.
+
+## Serious 20-step E3/E4 Stress Validation Launched - 2026-05-28
+
+After the memory fix was validated with a clean 2-step run (5 prompts, all MAE 0, stable memory), the serious stress gate was launched:
+
+- 20 steps, 1024x1024, max_vram_mb=5500
+- Using SERIOUS_STRESS_PROMPTS (4 prompts)
+- Output: output/e3_stress_1024_20step_serious/
+- Log: output/e3_stress_1024_20step_serious.log
+
+This is the main remaining piece to significantly advance the E section.
+
+Expected duration: several hours.
