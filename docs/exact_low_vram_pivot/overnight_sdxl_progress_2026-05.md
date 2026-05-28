@@ -360,3 +360,12 @@ This confirms that parity is holding as we increase from 4 → 12 steps with pag
 This is strong evidence that the current SDXL chunking + activation paging implementation is preserving exact math.
 
 Next: Launching the full target 20-step run (1024x20) as the real bridge to E2.
+
+## Full 20-step E2 target validation launched (1024x20)
+
+With clean PASS at 4 and 12 steps, launched the real target:
+- 1024x1024, 20 steps, max_vram_mb=5500
+- Output: output/e2_1024_20step_validation/
+- Log: output/e2_1024_20step.log
+
+This run is the first serious attempt at closing E2 (local parity gate at the intended resolution and step count).
