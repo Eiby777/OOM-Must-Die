@@ -626,3 +626,22 @@ Next: More precise per-block heaviest measurement would be ideal, but for now th
 Overall: The E section (same-GPU lossless contract for SDXL) has very strong validation at the intended operating point (1024x20 with memory techniques active). The core claim that activation paging + chunked attention preserves exact math is well supported by the data.
 
 Remaining work in E is mostly polishing and calibration rather than fundamental validation.
+
+## E5 Calibration Analysis (based on real 20-step 1024 data)
+
+Observed consistent peaks on RTX 3060 6GB with current planner at 1024x20:
+
+- Reference path: ~4998-5000 MB allocated
+- Exact-low-vram + paging path: ~4905 MB allocated
+
+Current model in `exact_vram_planner.py`:
+- HEAVIEST_BLOCK_MB = 1600
+- Estimated peak for 1024 config (with chunking + paging): ~5114 MB
+
+Assessment:
+- The current constant produces estimates that are safely above real observed peaks.
+- It is still conservative (as the comment in the file already states).
+- No immediate change is required for safety on 6GB hardware.
+- If we wanted to push more aggressive budgets on 6-8GB cards in the future, we could consider a modest reduction after collecting more per-block heaviest measurements.
+
+For M9 closure, the current value is acceptable and data-backed as "conservative but safe".
