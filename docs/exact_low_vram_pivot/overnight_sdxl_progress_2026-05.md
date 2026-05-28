@@ -304,3 +304,41 @@ Fix applied:
 Re-launched the same cheap validation (1024x4 steps).
 
 This unblocks actual execution of E gates on the current codebase.
+
+## E1 cheap validation run status (as of now)
+
+The fixed E1 script (1024x4 steps) is currently running:
+- Reference side completed.
+- Now executing the paged (exact-low-vram with paging forced) side.
+- No immediate OOM after the eviction + cleanup improvements.
+- This is the first time we're getting real execution signal on the E1 tool post-hardening.
+
+Will analyze the full report once it finishes.
+
+## E1 Cheap Validation Result (1024x4 steps) - 2026-05-28
+
+**Run:** output/e1_cheap_validation_1024_4step/
+
+**Result: PASS with perfect parity**
+
+- latent_mae = 0.00000000
+- image_mae = 0.00000000
+- Hashes of .f16 files are identical between reference and paged.
+- Peak allocated VRAM: ~4.9-5.0 GB (well under 5500 MB budget)
+- Paging was active on the paged side (page_activations=True, forced).
+- Interestingly, the paged run was slightly faster in wall time (101s vs 111s).
+
+This is an extremely strong first signal: at 1024x4 with the current chunking + paging implementation, we are achieving bit-exact (within fp16) results while using the low-VRAM path.
+
+This is the first concrete evidence that the SDXL memory techniques are working correctly on real hardware.
+
+Next action: Attempt a higher step count validation (12 steps) to check for error accumulation before going for full 20-step gates.
+
+## Next E1 validation launched: 1024x12 steps
+
+Following the perfect 4-step result, launched a more serious validation:
+- 1024x1024, 12 steps, max_vram_mb=5500
+- Output dir: output/e1_validation_1024_12step/
+- Log: output/e1_1024_12step.log
+
+Goal: Check whether parity holds as we increase step count (looking for accumulation of tiny errors).
